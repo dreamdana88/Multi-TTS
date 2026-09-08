@@ -186,13 +186,17 @@ function writeVoiceCache(region: MinimaxRegion, group_id: string, items: VoiceDe
   if (!scoped_group) {
     return;
   }
-  localStorage.setItem(
-    buildVoiceCatalogCacheKey(region, scoped_group),
-    JSON.stringify({
-      expires_at: Date.now() + VOICE_CACHE_TTL_MS,
-      items,
-    }),
-  );
+  try {
+    localStorage.setItem(
+      buildVoiceCatalogCacheKey(region, scoped_group),
+      JSON.stringify({
+        expires_at: Date.now() + VOICE_CACHE_TTL_MS,
+        items,
+      }),
+    );
+  } catch {
+    logEngineWarn('minimax', 'voice catalog cache write failed');
+  }
 }
 
 function assertMinimaxRequest(request: MinimaxSynthesisRequest) {

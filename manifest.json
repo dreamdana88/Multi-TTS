@@ -7,7 +7,7 @@
   "js": "dist/index.js",
   "css": "dist/index.css",
   "author": "dreamdana88",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "homePage": "https://github.com/dreamdana88/Multi-TTS",
   "auto_update": true,
   "hooks": {

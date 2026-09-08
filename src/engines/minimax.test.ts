@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   MINIMAX_API_URLS,
   buildMinimaxAuthHeader,
@@ -179,5 +179,93 @@ describe('MiniMax request construction', () => {
     const last_url = fetch_impl.mock.lastCall as unknown as [string] | undefined;
     expect(last_url?.[0]).toBe(MINIMAX_API_URLS.beijing.voice);
     localStorage.clear();
+  });
+});
+
+describe('MiniMax voice catalog cache write', () => {
+  const catalog_voices = [
+    { voice_id: 'v1', voice_name: 'One', description: ['warm', 'male'] },
+    { voice_id: 'v2', voice_name: 'Two', description: ['bright'] },
+    { voice_id: 'c1', voice_name: 'Clone' },
+  ] as const;
+
+  function catalogResponse() {
+    return jsonResponse({
+      system_voice: [catalog_voices[0], catalog_voices[1]],
+      voice_cloning: [catalog_voices[2]],
+      base_resp: { status_code: 0 },
+    });
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it('returns the catalog and persists cache on a successful write', async () => {
+    localStorage.clear();
+    const fetch_impl = vi.fn(async () => catalogResponse());
+    const voices = await createMinimaxAdapter({ fetchImpl: fetch_impl }).listVoices(
+      sampleRequest(),
+    );
+
+    expect(voices).toHaveLength(3);
+    expect(voices.map((item) => item.id)).toEqual(['v1', 'v2', 'c1']);
+    expect(voices[0]?.description).toEqual(['warm', 'male']);
+    const cached = localStorage.getItem(buildVoiceCatalogCacheKey('international', 'group-1'));
+    expect(cached).toContain('v1');
+    expect(cached).toContain('v2');
+    expect(cached).toContain('c1');
+    expect(cached).toContain('warm');
+  });
+
+  it('still returns the full catalog when cache write throws QuotaExceededError', async () => {
+    localStorage.clear();
+    localStorage.setItem('unrelated-user-setting', 'keep-me');
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    });
+    const fetch_impl = vi.fn(async () => catalogResponse());
+    const adapter = createMinimaxAdapter({ fetchImpl: fetch_impl });
+
+    const voices = await adapter.listVoices(sampleRequest({ forceRefresh: true }));
+    expect(voices).toHaveLength(3);
+    expect(voices.map((item) => item.id)).toEqual(['v1', 'v2', 'c1']);
+    expect(voices[0]?.description).toEqual(['warm', 'male']);
+    expect(voices[1]?.description).toEqual(['bright']);
+    expect(localStorage.getItem('unrelated-user-setting')).toBe('keep-me');
+
+    const health = await adapter.checkHealth(sampleRequest());
+    expect(health).toMatchObject({ ok: true });
+  });
+
+  it('still returns the full catalog when cache write throws another storage error', async () => {
+    localStorage.clear();
+    localStorage.setItem('unrelated-user-setting', 'keep-me');
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('The operation is insecure.', 'SecurityError');
+    });
+    const fetch_impl = vi.fn(async () => catalogResponse());
+
+    const voices = await createMinimaxAdapter({ fetchImpl: fetch_impl }).listVoices(
+      sampleRequest({ forceRefresh: true }),
+    );
+    expect(voices).toHaveLength(3);
+    expect(voices.map((item) => item.id)).toEqual(['v1', 'v2', 'c1']);
+    expect(localStorage.getItem('unrelated-user-setting')).toBe('keep-me');
+  });
+
+  it('still reports API request failures and does not swallow them as cache errors', async () => {
+    const fetch_impl = vi.fn(async () =>
+      jsonResponse({ base_resp: { status_code: 2013, status_msg: 'invalid token' } }, 401),
+    );
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    });
+
+    await expect(
+      createMinimaxAdapter({ fetchImpl: fetch_impl }).listVoices(sampleRequest()),
+    ).rejects.toMatchObject({ code: 'http', status: 401, message: 'invalid token' });
+    expect(fetch_impl).toHaveBeenCalledTimes(1);
   });
 });

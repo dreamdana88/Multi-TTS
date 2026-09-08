@@ -5,21 +5,21 @@ function oi(e) {
   return (n) => n in t;
 }
 const fe = {}, Kt = [], Ft = () => {
-}, To = () => !1, as = (e) => e.charCodeAt(0) === 111 && e.charCodeAt(1) === 110 && // uppercase letter
-(e.charCodeAt(2) > 122 || e.charCodeAt(2) < 97), ls = (e) => e.startsWith("onUpdate:"), ze = Object.assign, wo = (e, t) => {
+}, To = () => !1, ls = (e) => e.charCodeAt(0) === 111 && e.charCodeAt(1) === 110 && // uppercase letter
+(e.charCodeAt(2) > 122 || e.charCodeAt(2) < 97), cs = (e) => e.startsWith("onUpdate:"), ze = Object.assign, wo = (e, t) => {
   const n = e.indexOf(t);
   n > -1 && e.splice(n, 1);
 }, Qr = Object.prototype.hasOwnProperty, le = (e, t) => Qr.call(e, t), Z = Array.isArray, zt = (e) => Nn(e) === "[object Map]", nn = (e) => Nn(e) === "[object Set]", Ai = (e) => Nn(e) === "[object Date]", ae = (e) => typeof e == "function", be = (e) => typeof e == "string", tt = (e) => typeof e == "symbol", de = (e) => e !== null && typeof e == "object", So = (e) => (de(e) || ae(e)) && ae(e.then) && ae(e.catch), Eo = Object.prototype.toString, Nn = (e) => Eo.call(e), qr = (e) => Nn(e).slice(8, -1), Ao = (e) => Nn(e) === "[object Object]", ri = (e) => be(e) && e !== "NaN" && e[0] !== "-" && "" + parseInt(e, 10) === e, hn = /* @__PURE__ */ oi(
   // the leading comma is intentional so empty string "" is also included
   ",key,ref,ref_for,ref_key,onVnodeBeforeMount,onVnodeMounted,onVnodeBeforeUpdate,onVnodeUpdated,onVnodeBeforeUnmount,onVnodeUnmounted"
-), cs = (e) => {
+), us = (e) => {
   const t = /* @__PURE__ */ Object.create(null);
   return ((n) => t[n] || (t[n] = e(n)));
-}, ea = /-\w/g, Be = cs(
+}, ea = /-\w/g, Be = us(
   (e) => e.replace(ea, (t) => t.slice(1).toUpperCase())
-), ta = /\B([A-Z])/g, Ut = cs(
+), ta = /\B([A-Z])/g, Ut = us(
   (e) => e.replace(ta, "-$1").toLowerCase()
-), Io = cs((e) => e.charAt(0).toUpperCase() + e.slice(1)), xs = cs(
+), Io = us((e) => e.charAt(0).toUpperCase() + e.slice(1)), Ts = us(
   (e) => e ? `on${Io(e)}` : ""
 ), qe = (e, t) => !Object.is(e, t), zn = (e, ...t) => {
   for (let n = 0; n < e.length; n++)
@@ -31,12 +31,12 @@ const fe = {}, Kt = [], Ft = () => {
     writable: s,
     value: n
   });
-}, us = (e) => {
+}, fs = (e) => {
   const t = parseFloat(e);
   return isNaN(t) ? e : t;
 };
 let Ii;
-const fs = () => Ii || (Ii = typeof globalThis < "u" ? globalThis : typeof self < "u" ? self : typeof window < "u" ? window : typeof global < "u" ? global : {});
+const ds = () => Ii || (Ii = typeof globalThis < "u" ? globalThis : typeof self < "u" ? self : typeof window < "u" ? window : typeof global < "u" ? global : {});
 function ai(e) {
   if (Z(e)) {
     const t = {};
@@ -113,12 +113,12 @@ function li(e, t) {
 }
 const Po = (e) => !!(e && e.__v_isRef === !0), z = (e) => be(e) ? e : e == null ? "" : Z(e) || de(e) && (e.toString === Eo || !ae(e.toString)) ? Po(e) ? z(e.value) : JSON.stringify(e, Ro, 2) : String(e), Ro = (e, t) => Po(t) ? Ro(e, t.value) : zt(t) ? {
   [`Map(${t.size})`]: [...t.entries()].reduce(
-    (n, [s, i], o) => (n[Ts(s, o) + " =>"] = i, n),
+    (n, [s, i], o) => (n[ws(s, o) + " =>"] = i, n),
     {}
   )
 } : nn(t) ? {
-  [`Set(${t.size})`]: [...t.values()].map((n) => Ts(n))
-} : tt(t) ? Ts(t) : de(t) && !Z(t) && !Ao(t) ? String(t) : t, Ts = (e, t = "") => {
+  [`Set(${t.size})`]: [...t.values()].map((n) => ws(n))
+} : tt(t) ? ws(t) : de(t) && !Z(t) && !Ao(t) ? String(t) : t, ws = (e, t = "") => {
   var n;
   return (
     // Symbol.description in es2019+ so we need to cast here to pass
@@ -231,7 +231,7 @@ function ua() {
   return Te;
 }
 let ce;
-const ws = /* @__PURE__ */ new WeakSet();
+const Ss = /* @__PURE__ */ new WeakSet();
 class Vo {
   constructor(t) {
     this.fn = t, this.deps = void 0, this.depsTail = void 0, this.flags = 5, this.next = void 0, this.cleanup = void 0, this.scheduler = void 0, Te && (Te.active ? Te.effects.push(this) : this.flags &= -2);
@@ -240,7 +240,7 @@ class Vo {
     this.flags |= 64;
   }
   resume() {
-    this.flags & 64 && (this.flags &= -65, ws.has(this) && (ws.delete(this), this.trigger()));
+    this.flags & 64 && (this.flags &= -65, Ss.has(this) && (Ss.delete(this), this.trigger()));
   }
   /**
    * @internal
@@ -268,16 +268,16 @@ class Vo {
     }
   }
   trigger() {
-    this.flags & 64 ? ws.add(this) : this.scheduler ? this.scheduler() : this.runIfDirty();
+    this.flags & 64 ? Ss.add(this) : this.scheduler ? this.scheduler() : this.runIfDirty();
   }
   /**
    * @internal
    */
   runIfDirty() {
-    Gs(this) && this.run();
+    Us(this) && this.run();
   }
   get dirty() {
-    return Gs(this);
+    return Us(this);
   }
 }
 let No = 0, gn, _n;
@@ -329,14 +329,14 @@ function Oo(e) {
   }
   e.deps = t, e.depsTail = n;
 }
-function Gs(e) {
+function Us(e) {
   for (let t = e.deps; t; t = t.nextDep)
     if (t.dep.version !== t.version || t.dep.computed && (Fo(t.dep.computed) || t.dep.version !== t.version))
       return !0;
   return !!e._dirty;
 }
 function Fo(e) {
-  if (e.flags & 4 && !(e.flags & 16) || (e.flags &= -17, e.globalVersion === wn) || (e.globalVersion = wn, !e.isSSR && e.flags & 128 && (!e.deps && !e._dirty || !Gs(e))))
+  if (e.flags & 4 && !(e.flags & 16) || (e.flags &= -17, e.globalVersion === wn) || (e.globalVersion = wn, !e.isSSR && e.flags & 128 && (!e.deps && !e._dirty || !Us(e))))
     return;
   e.flags |= 2;
   const t = e.dep, n = ce, s = He;
@@ -433,23 +433,23 @@ function $o(e) {
     n !== e && (e.prevSub = n, n && (n.nextSub = e)), e.dep.subs = e;
   }
 }
-const Us = /* @__PURE__ */ new WeakMap(), Dt = /* @__PURE__ */ Symbol(
+const js = /* @__PURE__ */ new WeakMap(), Dt = /* @__PURE__ */ Symbol(
   ""
-), js = /* @__PURE__ */ Symbol(
+), Bs = /* @__PURE__ */ Symbol(
   ""
 ), Sn = /* @__PURE__ */ Symbol(
   ""
 );
 function Se(e, t, n) {
   if (He && ce) {
-    let s = Us.get(e);
-    s || Us.set(e, s = /* @__PURE__ */ new Map());
+    let s = js.get(e);
+    s || js.set(e, s = /* @__PURE__ */ new Map());
     let i = s.get(n);
     i || (s.set(n, i = new di()), i.map = s, i.key = n), i.track();
   }
 }
 function ut(e, t, n, s, i, o) {
-  const r = Us.get(e);
+  const r = js.get(e);
   if (!r) {
     wn++;
     return;
@@ -469,10 +469,10 @@ function ut(e, t, n, s, i, o) {
     } else
       switch ((n !== void 0 || r.has(void 0)) && a(r.get(n)), p && a(r.get(Sn)), t) {
         case "add":
-          l ? p && a(r.get("length")) : (a(r.get(Dt)), zt(e) && a(r.get(js)));
+          l ? p && a(r.get("length")) : (a(r.get(Dt)), zt(e) && a(r.get(Bs)));
           break;
         case "delete":
-          l || (a(r.get(Dt)), zt(e) && a(r.get(js)));
+          l || (a(r.get(Dt)), zt(e) && a(r.get(Bs)));
           break;
         case "set":
           zt(e) && a(r.get(Dt));
@@ -485,7 +485,7 @@ function Bt(e) {
   const t = /* @__PURE__ */ oe(e);
   return t === e ? t : (Se(t, "iterate", Sn), /* @__PURE__ */ De(e) ? t : t.map(Ke));
 }
-function ds(e) {
+function ps(e) {
   return Se(e = /* @__PURE__ */ oe(e), "iterate", Sn), e;
 }
 function Ze(e, t) {
@@ -494,7 +494,7 @@ function Ze(e, t) {
 const pa = {
   __proto__: null,
   [Symbol.iterator]() {
-    return Ss(this, Symbol.iterator, (e) => Ze(this, e));
+    return Es(this, Symbol.iterator, (e) => Ze(this, e));
   },
   concat(...e) {
     return Bt(this).concat(
@@ -502,7 +502,7 @@ const pa = {
     );
   },
   entries() {
-    return Ss(this, "entries", (e) => (e[1] = Ze(this, e[1]), e));
+    return Es(this, "entries", (e) => (e[1] = Ze(this, e[1]), e));
   },
   every(e, t) {
     return st(this, "every", e, t, void 0, arguments);
@@ -548,17 +548,17 @@ const pa = {
     return st(this, "forEach", e, t, void 0, arguments);
   },
   includes(...e) {
-    return Es(this, "includes", e);
+    return As(this, "includes", e);
   },
   indexOf(...e) {
-    return Es(this, "indexOf", e);
+    return As(this, "indexOf", e);
   },
   join(e) {
     return Bt(this).join(e);
   },
   // keys() iterator only reads `length`, no optimization required
   lastIndexOf(...e) {
-    return Es(this, "lastIndexOf", e);
+    return As(this, "lastIndexOf", e);
   },
   map(e, t) {
     return st(this, "map", e, t, void 0, arguments);
@@ -598,11 +598,11 @@ const pa = {
     return ln(this, "unshift", e);
   },
   values() {
-    return Ss(this, "values", (e) => Ze(this, e));
+    return Es(this, "values", (e) => Ze(this, e));
   }
 };
-function Ss(e, t, n) {
-  const s = ds(e), i = s[t]();
+function Es(e, t, n) {
+  const s = ps(e), i = s[t]();
   return s !== e && !/* @__PURE__ */ De(e) && (i._next = i.next, i.next = () => {
     const o = i._next();
     return o.done || (o.value = n(o.value)), o;
@@ -610,7 +610,7 @@ function Ss(e, t, n) {
 }
 const ma = Array.prototype;
 function st(e, t, n, s, i, o) {
-  const r = ds(e), a = r !== e && !/* @__PURE__ */ De(e), l = r[t];
+  const r = ps(e), a = r !== e && !/* @__PURE__ */ De(e), l = r[t];
   if (l !== ma[t]) {
     const g = l.apply(e, o);
     return a ? Ke(g) : g;
@@ -625,7 +625,7 @@ function st(e, t, n, s, i, o) {
   return a && i ? i(m) : m;
 }
 function Ci(e, t, n, s) {
-  const i = ds(e), o = i !== e && !/* @__PURE__ */ De(e);
+  const i = ps(e), o = i !== e && !/* @__PURE__ */ De(e);
   let r = n, a = !1;
   i !== e && (o ? (a = s.length === 0, r = function(p, m, g) {
     return a && (a = !1, p = Ze(e, p)), n.call(this, p, Ze(e, m), g, e);
@@ -635,7 +635,7 @@ function Ci(e, t, n, s) {
   const l = i[t](r, ...s);
   return a ? Ze(e, l) : l;
 }
-function Es(e, t, n) {
+function As(e, t, n) {
   const s = /* @__PURE__ */ oe(e);
   Se(s, "iterate", Sn);
   const i = s[t](...n);
@@ -691,9 +691,9 @@ class Uo {
       return a;
     if (/* @__PURE__ */ Me(a)) {
       const l = r && ri(n) ? a : a.value;
-      return i && de(l) ? /* @__PURE__ */ Hs(l) : l;
+      return i && de(l) ? /* @__PURE__ */ Ks(l) : l;
     }
-    return de(a) ? i ? /* @__PURE__ */ Hs(a) : /* @__PURE__ */ vn(a) : a;
+    return de(a) ? i ? /* @__PURE__ */ Ks(a) : /* @__PURE__ */ vn(a) : a;
   }
 }
 class jo extends Uo {
@@ -746,14 +746,14 @@ class _a extends Uo {
   }
 }
 const va = /* @__PURE__ */ new jo(), ya = /* @__PURE__ */ new _a(), ba = /* @__PURE__ */ new jo(!0);
-const Bs = (e) => e, kn = (e) => Reflect.getPrototypeOf(e);
+const Hs = (e) => e, kn = (e) => Reflect.getPrototypeOf(e);
 function xa(e, t, n) {
   return function(...s) {
-    const i = this.__v_raw, o = /* @__PURE__ */ oe(i), r = zt(o), a = e === "entries" || e === Symbol.iterator && r, l = e === "keys" && r, p = i[e](...s), m = n ? Bs : t ? Qt : Ke;
+    const i = this.__v_raw, o = /* @__PURE__ */ oe(i), r = zt(o), a = e === "entries" || e === Symbol.iterator && r, l = e === "keys" && r, p = i[e](...s), m = n ? Hs : t ? Qt : Ke;
     return !t && Se(
       o,
       "iterate",
-      l ? js : Dt
+      l ? Bs : Dt
     ), ze(
       // inheriting all iterator properties
       Object.create(p),
@@ -780,7 +780,7 @@ function Ta(e, t) {
     get(i) {
       const o = this.__v_raw, r = /* @__PURE__ */ oe(o), a = /* @__PURE__ */ oe(i);
       e || (qe(i, a) && Se(r, "get", i), Se(r, "get", a));
-      const { has: l } = kn(r), p = t ? Bs : e ? Qt : Ke;
+      const { has: l } = kn(r), p = t ? Hs : e ? Qt : Ke;
       if (l.call(r, i))
         return p(o.get(i));
       if (l.call(r, a))
@@ -796,7 +796,7 @@ function Ta(e, t) {
       return e || (qe(i, a) && Se(r, "has", i), Se(r, "has", a)), i === a ? o.has(i) : o.has(i) || o.has(a);
     },
     forEach(i, o) {
-      const r = this, a = r.__v_raw, l = /* @__PURE__ */ oe(a), p = t ? Bs : e ? Qt : Ke;
+      const r = this, a = r.__v_raw, l = /* @__PURE__ */ oe(a), p = t ? Hs : e ? Qt : Ke;
       return !e && Se(l, "iterate", Dt), a.forEach((m, g) => i.call(o, p(m), p(g), r));
     }
   };
@@ -897,7 +897,7 @@ function Ma(e) {
   );
 }
 // @__NO_SIDE_EFFECTS__
-function Hs(e) {
+function Ks(e) {
   return mi(
     e,
     !0,
@@ -945,7 +945,7 @@ function oe(e) {
 function Ca(e) {
   return !le(e, "__v_skip") && Object.isExtensible(e) && Mo(e, "__v_skip", !0), e;
 }
-const Ke = (e) => de(e) ? /* @__PURE__ */ vn(e) : e, Qt = (e) => de(e) ? /* @__PURE__ */ Hs(e) : e;
+const Ke = (e) => de(e) ? /* @__PURE__ */ vn(e) : e, Qt = (e) => de(e) ? /* @__PURE__ */ Ks(e) : e;
 // @__NO_SIDE_EFFECTS__
 function Me(e) {
   return e ? e.__v_isRef === !0 : !1;
@@ -1117,14 +1117,14 @@ function Ln(e, t, n, s) {
   try {
     return s ? e(...s) : e();
   } catch (i) {
-    ps(i, t, n);
+    ms(i, t, n);
   }
 }
 function nt(e, t, n, s) {
   if (ae(e)) {
     const i = Ln(e, t, n, s);
     return i && So(i) && i.catch((o) => {
-      ps(o, t, n);
+      ms(o, t, n);
     }), i;
   }
   if (Z(e)) {
@@ -1134,7 +1134,7 @@ function nt(e, t, n, s) {
     return i;
   }
 }
-function ps(e, t, n, s = !0) {
+function ms(e, t, n, s = !0) {
   const i = t ? t.vnode : null, { errorHandler: o, throwUnhandledErrorInProduction: r } = t && t.appContext.config || fe;
   if (t) {
     let a = t.parent;
@@ -1271,7 +1271,7 @@ function Ga(e, t = Fe, n) {
 function j(e, t) {
   if (Fe === null)
     return e;
-  const n = _s(Fe), s = e.dirs || (e.dirs = []);
+  const n = vs(Fe), s = e.dirs || (e.dirs = []);
   for (let i = 0; i < t.length; i++) {
     let [o, r, a, l = fe] = t[i];
     o && (ae(o) && (o = {
@@ -1342,7 +1342,7 @@ function Ka(e, t, n = fe) {
   const A = Oa(e, t, a);
   return Mn && (p ? p.push(A) : l && A()), A;
 }
-const za = /* @__PURE__ */ Symbol("_vte"), ms = (e) => e.__isTeleport, As = /* @__PURE__ */ Symbol("_leaveCb");
+const za = /* @__PURE__ */ Symbol("_vte"), hs = (e) => e.__isTeleport, Is = /* @__PURE__ */ Symbol("_leaveCb");
 function Wa(e) {
   let t = e[0];
   if (e.length > 1) {
@@ -1356,7 +1356,7 @@ function Wa(e) {
 }
 function qo(e) {
   if (!er(e))
-    return ms(e.type) && e.children ? Wa(e.children) : e;
+    return hs(e.type) && e.children ? Wa(e.children) : e;
   if (e.component)
     return e.component.subTree;
   const { shapeFlag: t, children: n } = e;
@@ -1372,7 +1372,7 @@ function _i(e, t) {
     e.transition = t;
     const n = e.component.subTree;
     _i(
-      ms(n.type) && qo(n) || n,
+      hs(n.type) && qo(n) || n,
       t
     );
   } else e.shapeFlag & 128 ? (e.ssContent.transition = t.clone(e.ssContent), e.ssFallback.transition = t.clone(e.ssFallback)) : e.transition = t;
@@ -1410,7 +1410,7 @@ function yn(e, t, n, s, i = !1) {
     s.shapeFlag & 512 && s.type.__asyncResolved && s.component.subTree.component && yn(e, t, n, s.component.subTree);
     return;
   }
-  const o = s.shapeFlag & 4 ? _s(s.component) : s.el, r = i ? null : o, { i: a, r: l } = e, p = t && t.r, m = a.refs === fe ? a.refs = {} : a.refs, g = a.setupState, A = /* @__PURE__ */ oe(g), I = g === fe ? To : (R) => Ri(m, R) ? !1 : le(A, R), G = (R, O) => !(O && Ri(m, O));
+  const o = s.shapeFlag & 4 ? vs(s.component) : s.el, r = i ? null : o, { i: a, r: l } = e, p = t && t.r, m = a.refs === fe ? a.refs = {} : a.refs, g = a.setupState, A = /* @__PURE__ */ oe(g), I = g === fe ? To : (R) => Ri(m, R) ? !1 : le(A, R), G = (R, O) => !(O && Ri(m, O));
   if (p != null && p !== l) {
     if (Vi(t), be(p))
       m[p] = null, I(p) && (g[p] = null);
@@ -1453,8 +1453,8 @@ function Vi(e) {
   const t = es.get(e);
   t && (t.flags |= 8, es.delete(e));
 }
-fs().requestIdleCallback;
-fs().cancelIdleCallback;
+ds().requestIdleCallback;
+ds().cancelIdleCallback;
 const bn = (e) => !!e.type.__asyncLoader, er = (e) => e.type.__isKeepAlive;
 function Ya(e, t, n = Mt, s = !1) {
   if (n) {
@@ -1475,7 +1475,7 @@ function me(e, t, n, s) {
   if (r || be(e)) {
     const a = r && /* @__PURE__ */ $t(e);
     let l = !1, p = !1;
-    a && (l = !/* @__PURE__ */ De(e), p = /* @__PURE__ */ mt(e), e = ds(e)), i = new Array(e.length);
+    a && (l = !/* @__PURE__ */ De(e), p = /* @__PURE__ */ mt(e), e = ps(e)), i = new Array(e.length);
     for (let m = 0, g = e.length; m < g; m++)
       i[m] = t(
         l ? p ? Qt(Ke(e[m])) : Ke(e[m]) : e[m],
@@ -1505,7 +1505,7 @@ function me(e, t, n, s) {
     i = [];
   return i;
 }
-const Ks = (e) => e ? yr(e) ? _s(e) : Ks(e.parent) : null, xn = (
+const zs = (e) => e ? yr(e) ? vs(e) : zs(e.parent) : null, xn = (
   // Move PURE marker to new line to workaround compiler discarding it
   // due to type annotation
   /* @__PURE__ */ ze(/* @__PURE__ */ Object.create(null), {
@@ -1516,8 +1516,8 @@ const Ks = (e) => e ? yr(e) ? _s(e) : Ks(e.parent) : null, xn = (
     $attrs: (e) => e.attrs,
     $slots: (e) => e.slots,
     $refs: (e) => e.refs,
-    $parent: (e) => Ks(e.parent),
-    $root: (e) => Ks(e.root),
+    $parent: (e) => zs(e.parent),
+    $root: (e) => zs(e.root),
     $host: (e) => e.ce,
     $emit: (e) => e.emit,
     $options: (e) => e.type,
@@ -1527,7 +1527,7 @@ const Ks = (e) => e ? yr(e) ? _s(e) : Ks(e.parent) : null, xn = (
     $nextTick: (e) => e.n || (e.n = Jo.bind(e.proxy)),
     $watch: (e) => Ft
   })
-), Is = (e, t) => e !== fe && !e.__isScriptSetup && le(e, t), el = {
+), Ms = (e, t) => e !== fe && !e.__isScriptSetup && le(e, t), el = {
   get({ _: e }, t) {
     if (t === "__v_skip")
       return !0;
@@ -1546,7 +1546,7 @@ const Ks = (e) => e ? yr(e) ? _s(e) : Ks(e.parent) : null, xn = (
             return o[t];
         }
       else {
-        if (Is(s, t))
+        if (Ms(s, t))
           return r[t] = 1, s[t];
         if (le(o, t))
           return r[t] = 3, o[t];
@@ -1574,13 +1574,13 @@ const Ks = (e) => e ? yr(e) ? _s(e) : Ks(e.parent) : null, xn = (
   },
   set({ _: e }, t, n) {
     const { data: s, setupState: i, ctx: o } = e;
-    return Is(i, t) ? (i[t] = n, !0) : le(e.props, t) || t[0] === "$" && t.slice(1) in e ? !1 : (o[t] = n, !0);
+    return Ms(i, t) ? (i[t] = n, !0) : le(e.props, t) || t[0] === "$" && t.slice(1) in e ? !1 : (o[t] = n, !0);
   },
   has({
     _: { data: e, setupState: t, accessCache: n, ctx: s, appContext: i, props: o, type: r }
   }, a) {
     let l;
-    return !!(n[a] || Is(t, a) || le(o, a) || le(s, a) || le(xn, a) || le(i.config.globalProperties, a) || (l = r.__cssModules) && l[a]);
+    return !!(n[a] || Ms(t, a) || le(o, a) || le(s, a) || le(xn, a) || le(i.config.globalProperties, a) || (l = r.__cssModules) && l[a]);
   },
   defineProperty(e, t, n) {
     return n.get != null ? e._.accessCache[t] = 0 : le(n, "value") && this.set(e, t, n.value, null), Reflect.defineProperty(e, t, n);
@@ -1641,7 +1641,7 @@ function nl(e, t) {
       mount(m, g, A) {
         if (!l) {
           const I = p._ceVNode || dt(s, i);
-          return I.appContext = o, A === !0 ? A = "svg" : A === !1 && (A = void 0), e(I, m, A), l = !0, p._container = m, m.__vue_app__ = p, _s(I.component);
+          return I.appContext = o, A === !0 ? A = "svg" : A === !1 && (A = void 0), e(I, m, A), l = !0, p._container = m, m.__vue_app__ = p, vs(I.component);
         }
       },
       onUnmount(m) {
@@ -1677,10 +1677,10 @@ function il(e, t, ...n) {
   const s = e.vnode.props || fe;
   let i = n;
   const o = t.startsWith("update:"), r = o && sl(s, t.slice(7));
-  r && (r.trim && (i = n.map((m) => be(m) ? m.trim() : m)), r.number && (i = n.map(us)));
-  let a, l = s[a = xs(t)] || // also try camelCase event handler (#2249)
-  s[a = xs(Be(t))];
-  !l && o && (l = s[a = xs(Ut(t))]), l && nt(
+  r && (r.trim && (i = n.map((m) => be(m) ? m.trim() : m)), r.number && (i = n.map(fs)));
+  let a, l = s[a = Ts(t)] || // also try camelCase event handler (#2249)
+  s[a = Ts(Be(t))];
+  !l && o && (l = s[a = Ts(Ut(t))]), l && nt(
     l,
     e,
     6,
@@ -1708,8 +1708,8 @@ function ol(e, t, n = !1) {
   let r = {};
   return o ? (Z(o) ? o.forEach((a) => r[a] = null) : ze(r, o), de(e) && s.set(e, r), r) : (de(e) && s.set(e, null), null);
 }
-function hs(e, t) {
-  return !e || !as(t) ? !1 : (t = t.slice(2), t = t === "Once" ? t : t.replace(/Once$/, ""), le(e, t[0].toLowerCase() + t.slice(1)) || le(e, Ut(t)) || le(e, t));
+function gs(e, t) {
+  return !e || !ls(t) ? !1 : (t = t.slice(2), t = t === "Once" ? t : t.replace(/Once$/, ""), le(e, t[0].toLowerCase() + t.slice(1)) || le(e, Ut(t)) || le(e, t));
 }
 function Ni(e) {
   const {
@@ -1757,18 +1757,18 @@ function Ni(e) {
       ), U = t.props ? a : rl(a);
     }
   } catch (S) {
-    Gt.length = 0, ps(S, e, 1), $ = dt(ht);
+    Gt.length = 0, ms(S, e, 1), $ = dt(ht);
   }
   let Y = $;
   if (U && R !== !1) {
     const S = Object.keys(U), { shapeFlag: ne } = Y;
-    S.length && ne & 7 && (o && S.some(ls) && (U = al(
+    S.length && ne & 7 && (o && S.some(cs) && (U = al(
       U,
       o
     )), Y = qt(Y, U, !1, !0));
   }
   if (n.dirs && (Y = qt(Y, null, !1, !0), Y.dirs = Y.dirs ? Y.dirs.concat(n.dirs) : n.dirs), n.transition) {
-    const S = ms(Y.type) && qo(Y) || Y;
+    const S = hs(Y.type) && qo(Y) || Y;
     _i(S, n.transition);
   }
   return $ = Y, qn(O), $;
@@ -1776,12 +1776,12 @@ function Ni(e) {
 const rl = (e) => {
   let t;
   for (const n in e)
-    (n === "class" || n === "style" || as(n)) && ((t || (t = {}))[n] = e[n]);
+    (n === "class" || n === "style" || ls(n)) && ((t || (t = {}))[n] = e[n]);
   return t;
 }, al = (e, t) => {
   const n = {};
   for (const s in e)
-    (!ls(s) || !(s.slice(9) in t)) && (n[s] = e[s]);
+    (!cs(s) || !(s.slice(9) in t)) && (n[s] = e[s]);
   return n;
 };
 function ll(e, t, n) {
@@ -1797,7 +1797,7 @@ function ll(e, t, n) {
       const m = t.dynamicProps;
       for (let g = 0; g < m.length; g++) {
         const A = m[g];
-        if (sr(r, s, A) && !hs(p, A))
+        if (sr(r, s, A) && !gs(p, A))
           return !0;
       }
     }
@@ -1811,7 +1811,7 @@ function Li(e, t, n) {
     return !0;
   for (let i = 0; i < s.length; i++) {
     const o = s[i];
-    if (sr(t, e, o) && !hs(n, o))
+    if (sr(t, e, o) && !gs(n, o))
       return !0;
   }
   return !1;
@@ -1855,7 +1855,7 @@ function fl(e, t, n, s) {
       const m = e.vnode.dynamicProps;
       for (let g = 0; g < m.length; g++) {
         let A = m[g];
-        if (hs(e.emitsOptions, A))
+        if (gs(e.emitsOptions, A))
           continue;
         const I = t[A];
         if (l)
@@ -1863,7 +1863,7 @@ function fl(e, t, n, s) {
             I !== o[A] && (o[A] = I, p = !0);
           else {
             const G = Be(A);
-            i[G] = zs(
+            i[G] = Ws(
               l,
               a,
               G,
@@ -1885,7 +1885,7 @@ function fl(e, t, n, s) {
       // and converted to camelCase (#955)
       ((m = Ut(g)) === g || !le(t, m))) && (l ? n && // for camelCase
       (n[g] !== void 0 || // for kebab-case
-      n[m] !== void 0) && (i[g] = zs(
+      n[m] !== void 0) && (i[g] = Ws(
         l,
         a,
         g,
@@ -1908,13 +1908,13 @@ function ar(e, t, n, s) {
         continue;
       const p = t[l];
       let m;
-      i && le(i, m = Be(l)) ? !o || !o.includes(m) ? n[m] = p : (a || (a = {}))[m] = p : hs(e.emitsOptions, l) || (!(l in s) || p !== s[l]) && (s[l] = p, r = !0);
+      i && le(i, m = Be(l)) ? !o || !o.includes(m) ? n[m] = p : (a || (a = {}))[m] = p : gs(e.emitsOptions, l) || (!(l in s) || p !== s[l]) && (s[l] = p, r = !0);
     }
   if (o) {
     const l = /* @__PURE__ */ oe(n), p = a || fe;
     for (let m = 0; m < o.length; m++) {
       const g = o[m];
-      n[g] = zs(
+      n[g] = Ws(
         i,
         l,
         g,
@@ -1926,7 +1926,7 @@ function ar(e, t, n, s) {
   }
   return r;
 }
-function zs(e, t, n, s, i, o) {
+function Ws(e, t, n, s, i, o) {
   const r = e[n];
   if (r != null) {
     const a = le(r, "default");
@@ -2044,7 +2044,7 @@ function gl(e) {
   return _l(e);
 }
 function _l(e, t) {
-  const n = fs();
+  const n = ds();
   n.__VUE__ = !0;
   const {
     insert: s,
@@ -2065,13 +2065,13 @@ function _l(e, t) {
     f && !cn(f, h) && (T = ve(f), q(f, y, b, !0), f = null), h.patchFlag === -2 && (w = !1, h.dynamicChildren = null);
     const { type: x, ref: B, shapeFlag: N } = h;
     switch (x) {
-      case gs:
+      case _s:
         O(f, h, v, T);
         break;
       case ht:
         $(f, h, v, T);
         break;
-      case Cs:
+      case Ps:
         f == null && U(h, v, T, M);
         break;
       case X:
@@ -2200,7 +2200,7 @@ function _l(e, t) {
       null,
       T,
       y,
-      Ms(f, b),
+      Cs(f, b),
       M,
       E
     ), H && Nt(f, null, T, "created"), pe(w, f, f.scopeId, M, T), B) {
@@ -2259,7 +2259,7 @@ function _l(e, t) {
       E,
       v,
       T,
-      Ms(h, y),
+      Cs(h, y),
       b
     ) : M || Vt(
       f,
@@ -2268,7 +2268,7 @@ function _l(e, t) {
       null,
       v,
       T,
-      Ms(h, y),
+      Cs(h, y),
       b,
       !1
     ), w > 0) {
@@ -2721,19 +2721,19 @@ function _l(e, t) {
       s(f.anchor, h, v);
       return;
     }
-    if (M === Cs) {
+    if (M === Ps) {
       Y(f, h, v);
       return;
     }
     if (T !== 2 && x & 1 && E)
       if (T === 0)
-        E.persisted && !b[As] ? s(b, h, v) : (E.beforeEnter(b), s(b, h, v), Pe(() => E.enter(b), y));
+        E.persisted && !b[Is] ? s(b, h, v) : (E.beforeEnter(b), s(b, h, v), Pe(() => E.enter(b), y));
       else {
         const { leave: N, delayLeave: D, afterLeave: H } = E, Q = () => {
           f.ctx.isUnmounted ? i(b) : s(b, h, v);
         }, re = () => {
-          const se = b._isLeaving || !!b[As];
-          b._isLeaving && b[As](
+          const se = b._isLeaving || !!b[Is];
+          b._isLeaving && b[Is](
             !0
             /* cancelled */
           ), E.persisted && !se ? Q() : N(b, () => {
@@ -2800,7 +2800,7 @@ function _l(e, t) {
       ye(v, T);
       return;
     }
-    if (h === Cs) {
+    if (h === Ps) {
       S(f);
       return;
     }
@@ -2863,7 +2863,7 @@ function _l(e, t) {
     createApp: nl(Le)
   };
 }
-function Ms({ type: e, props: t }, n) {
+function Cs({ type: e, props: t }, n) {
   return n === "svg" && e === "foreignObject" || n === "mathml" && e === "annotation-xml" && t && t.encoding && t.encoding.includes("html") ? void 0 : n;
 }
 function Lt({ effect: e, job: t }, n) {
@@ -2878,7 +2878,7 @@ function fr(e, t, n = !1) {
     for (let o = 0; o < s.length; o++) {
       const r = s[o];
       let a = i[o];
-      a.shapeFlag & 1 && !a.dynamicChildren && ((a.patchFlag <= 0 || a.patchFlag === 32) && (a = i[o] = ct(i[o]), a.el = r.el), !n && a.patchFlag !== -2 && fr(r, a)), a.type === gs && (a.patchFlag === -1 && (a = i[o] = ct(a)), a.el = r.el), a.type === ht && !a.el && (a.el = r.el);
+      a.shapeFlag & 1 && !a.dynamicChildren && ((a.patchFlag <= 0 || a.patchFlag === 32) && (a = i[o] = ct(i[o]), a.el = r.el), !n && a.patchFlag !== -2 && fr(r, a)), a.type === _s && (a.patchFlag === -1 && (a = i[o] = ct(a)), a.el = r.el), a.type === ht && !a.el && (a.el = r.el);
     }
 }
 function yl(e) {
@@ -2921,7 +2921,7 @@ const mr = (e) => e.__isSuspense;
 function bl(e, t) {
   t && t.pendingBranch ? Z(e) ? t.effects.push(...e) : t.effects.push(e) : $a(e);
 }
-const X = /* @__PURE__ */ Symbol.for("v-fgt"), gs = /* @__PURE__ */ Symbol.for("v-txt"), ht = /* @__PURE__ */ Symbol.for("v-cmt"), Cs = /* @__PURE__ */ Symbol.for("v-stc"), Gt = [];
+const X = /* @__PURE__ */ Symbol.for("v-fgt"), _s = /* @__PURE__ */ Symbol.for("v-txt"), ht = /* @__PURE__ */ Symbol.for("v-cmt"), Ps = /* @__PURE__ */ Symbol.for("v-stc"), Gt = [];
 let Ne = null;
 function L(e = !1) {
   Gt.push(Ne = e ? null : []);
@@ -3028,7 +3028,7 @@ function Tl(e, t = null, n = null, s = 0, i = null, o = !1) {
     let { class: a, style: l } = t;
     a && !be(a) && (t.class = Ye(a)), de(l) && (/* @__PURE__ */ hi(l) && !Z(l) && (l = ze({}, l)), t.style = ai(l));
   }
-  const r = be(e) ? 1 : mr(e) ? 128 : ms(e) ? 64 : de(e) ? 4 : ae(e) ? 2 : 0;
+  const r = be(e) ? 1 : mr(e) ? 128 : hs(e) ? 64 : de(e) ? 4 : ae(e) ? 2 : 0;
   return u(
     e,
     t,
@@ -3094,7 +3094,7 @@ function qt(e, t, n = !1, s = !1) {
   ), m;
 }
 function at(e = " ", t = 0) {
-  return dt(gs, null, e, t);
+  return dt(_s, null, e, t);
 }
 function je(e = "", t = !1) {
   return t ? (L(), xl(ht, null, e)) : dt(ht, null, e);
@@ -3105,7 +3105,7 @@ function Qe(e) {
     null,
     // #3666, avoid reference pollution when reusing vnode
     e.slice()
-  ) : _r(e) ? ct(e) : dt(gs, null, String(e));
+  ) : _r(e) ? ct(e) : dt(_s, null, String(e));
 }
 function ct(e) {
   return e.el === null && e.patchFlag !== -1 || e.memo ? e : qt(e);
@@ -3146,11 +3146,11 @@ function Sl(...e) {
         t.class !== s.class && (t.class = Ye([t.class, s.class]));
       else if (i === "style")
         t.style = ai([t.style, s.style]);
-      else if (as(i)) {
+      else if (ls(i)) {
         const o = t[i], r = s[i];
         r && o !== r && !(Z(o) && o.includes(r)) ? t[i] = o ? [].concat(o, r) : r : r == null && o == null && // mergeProps({ 'onUpdate:modelValue': undefined }) should not retain
         // the model listener.
-        !ls(i) && (t[i] = r);
+        !cs(i) && (t[i] = r);
       } else i !== "" && (t[i] = s[i]);
   }
   return t;
@@ -3246,7 +3246,7 @@ let Mt = null;
 const Ml = () => Mt || Fe;
 let ns, In;
 {
-  const e = fs(), t = (n, s) => {
+  const e = ds(), t = (n, s) => {
     let i;
     return (i = e[n]) || (i = e[n] = []), i.push(s), (o) => {
       i.length > 1 ? i.forEach((r) => r(o)) : i[0](o);
@@ -3304,7 +3304,7 @@ function Pl(e, t) {
             In(!1);
           }
         }).catch((l) => {
-          ps(l, e, 0);
+          ms(l, e, 0);
         });
       e.asyncDep = r;
     } else
@@ -3335,7 +3335,7 @@ function Vl(e) {
     expose: t
   };
 }
-function _s(e) {
+function vs(e) {
   return e.exposed ? e.exposeProxy || (e.exposeProxy = new Proxy(zo(Ca(e.exposed)), {
     get(t, n) {
       if (n in t)
@@ -3352,16 +3352,16 @@ function Nl(e) {
   return ae(e) && "__vccOpts" in e;
 }
 const ge = (e, t) => /* @__PURE__ */ La(e, t, Mn), Ll = "3.5.41";
-let Ws;
+let Js;
 const Gi = typeof window < "u" && window.trustedTypes;
 if (Gi)
   try {
-    Ws = /* @__PURE__ */ Gi.createPolicy("vue", {
+    Js = /* @__PURE__ */ Gi.createPolicy("vue", {
       createHTML: (e) => e
     });
   } catch {
   }
-const xr = Ws ? (e) => Ws.createHTML(e) : (e) => e, kl = "http://www.w3.org/2000/svg", Ol = "http://www.w3.org/1998/Math/MathML", lt = typeof document < "u" ? document : null, Ui = lt && /* @__PURE__ */ lt.createElement("template"), Fl = {
+const xr = Js ? (e) => Js.createHTML(e) : (e) => e, kl = "http://www.w3.org/2000/svg", Ol = "http://www.w3.org/1998/Math/MathML", lt = typeof document < "u" ? document : null, Ui = lt && /* @__PURE__ */ lt.createElement("template"), Fl = {
   insert: (e, t, n) => {
     t.insertBefore(e, n || null);
   },
@@ -3468,19 +3468,19 @@ function pn(e, t, n) {
     ) : e[s] = n;
   }
 }
-const Hi = ["Webkit", "Moz", "ms"], Ps = {};
+const Hi = ["Webkit", "Moz", "ms"], Rs = {};
 function Hl(e, t) {
-  const n = Ps[t];
+  const n = Rs[t];
   if (n)
     return n;
   let s = Be(t);
   if (s !== "filter" && s in e)
-    return Ps[t] = s;
+    return Rs[t] = s;
   s = Io(s);
   for (let i = 0; i < Hi.length; i++) {
     const o = Hi[i] + s;
     if (o in e)
-      return Ps[t] = o;
+      return Rs[t] = o;
   }
   return t;
 }
@@ -3550,8 +3550,8 @@ function Yl(e) {
     t || (t = {}), e = e.slice(0, e.length - n[1].length), t[n[1].toLowerCase()] = !0;
   return [e[2] === ":" ? e.slice(3) : Ut(e.slice(2)), t];
 }
-let Rs = 0;
-const Zl = /* @__PURE__ */ Promise.resolve(), Ql = () => Rs || (Zl.then(() => Rs = 0), Rs = Date.now());
+let Vs = 0;
+const Zl = /* @__PURE__ */ Promise.resolve(), Ql = () => Vs || (Zl.then(() => Vs = 0), Vs = Date.now());
 function ql(e, t) {
   const n = (s) => {
     if (!s._vts)
@@ -3587,7 +3587,7 @@ function ql(e, t) {
 const Xi = (e) => e.charCodeAt(0) === 111 && e.charCodeAt(1) === 110 && // lowercase letter
 e.charCodeAt(2) > 96 && e.charCodeAt(2) < 123, ec = (e, t, n, s, i, o) => {
   const r = i === "svg";
-  t === "class" ? $l(e, s, r) : t === "style" ? Bl(e, n, s) : as(t) ? ls(t) || Wl(e, t, n, s, o) : (t[0] === "." ? (t = t.slice(1), !0) : t[0] === "^" ? (t = t.slice(1), !1) : tc(e, t, s, r)) ? (Wi(e, t, s), !e.tagName.includes("-") && (t === "value" || t === "checked" || t === "selected") && zi(e, t, s, r, o, t !== "value")) : /* #11081 force set props for possible async custom element */ e._isVueCE && // #12408 check if it's declared prop or it's async custom element
+  t === "class" ? $l(e, s, r) : t === "style" ? Bl(e, n, s) : ls(t) ? cs(t) || Wl(e, t, n, s, o) : (t[0] === "." ? (t = t.slice(1), !0) : t[0] === "^" ? (t = t.slice(1), !1) : tc(e, t, s, r)) ? (Wi(e, t, s), !e.tagName.includes("-") && (t === "value" || t === "checked" || t === "selected") && zi(e, t, s, r, o, t !== "value")) : /* #11081 force set props for possible async custom element */ e._isVueCE && // #12408 check if it's declared prop or it's async custom element
   (nc(e, t) || // @ts-expect-error _def is private
   e._def.__asyncLoader && (/[A-Z]/.test(t) || !be(s))) ? Wi(e, Be(t), s, o, t) : (t === "true-value" ? e._trueValue = s : t === "false-value" && (e._falseValue = s), zi(e, t, s, r));
 };
@@ -3625,8 +3625,8 @@ function Yi(e) {
   t.composing && (t.composing = !1, t.dispatchEvent(new Event("input")));
 }
 const et = /* @__PURE__ */ Symbol("_assign"), Dn = /* @__PURE__ */ Symbol("_initialValue");
-function Vs(e, t, n) {
-  return t && (e = e.trim()), n && (e = us(e)), e;
+function Ns(e, t, n) {
+  return t && (e = e.trim()), n && (e = fs(e)), e;
 }
 const ie = {
   created(e, { modifiers: { lazy: t, trim: n, number: s } }, i) {
@@ -3634,19 +3634,19 @@ const ie = {
 `))), e[et] = en(i);
     const o = s || i.props && i.props.type === "number";
     Tt(e, t ? "change" : "input", (r) => {
-      r.target.composing || e[et](Vs(e.value, n, o));
+      r.target.composing || e[et](Ns(e.value, n, o));
     }), (n || o) && Tt(e, "change", () => {
-      e.value = Vs(e.value, n, o);
+      e.value = Ns(e.value, n, o);
     }), t || (Tt(e, "compositionstart", sc), Tt(e, "compositionend", Yi), Tt(e, "change", Yi));
   },
   // set value on mounted so it's after min/max for type="range"
   mounted(e, { value: t, modifiers: { trim: n, number: s } }) {
     const i = t ?? "", o = e[Dn];
-    delete e[Dn], o !== void 0 && (e.type === "text" || e.type === "textarea") && e.value !== o ? e[et](Vs(e.value, n, s)) : e.value = i;
+    delete e[Dn], o !== void 0 && (e.type === "text" || e.type === "textarea") && e.value !== o ? e[et](Ns(e.value, n, s)) : e.value = i;
   },
   beforeUpdate(e, { value: t, oldValue: n, modifiers: { lazy: s, trim: i, number: o } }, r) {
     if (e[et] = en(r), e.composing) return;
-    const a = (o || e.type === "number") && !/^0\d/.test(e.value) ? us(e.value) : e.value, l = t ?? "";
+    const a = (o || e.type === "number") && !/^0\d/.test(e.value) ? fs(e.value) : e.value, l = t ?? "";
     if (a === l)
       return;
     const p = e.getRootNode();
@@ -3698,7 +3698,7 @@ const _e = {
   created(e, { value: t, modifiers: { number: n } }, s) {
     e._modelValue = t, Tt(e, "change", () => {
       const i = Array.prototype.filter.call(e.options, (o) => o.selected).map(
-        (o) => n ? us(Cn(o)) : Cn(o)
+        (o) => n ? fs(Cn(o)) : Cn(o)
       );
       e[et](
         e.multiple ? nn(e._modelValue) ? new Set(i) : i : i[0]
@@ -3995,20 +3995,20 @@ function _c(e) {
     }
   };
 }
-const vs = _c({
+const ys = _c({
   backend: typeof indexedDB > "u" ? "memory" : "indexeddb"
 });
 function vc(e) {
-  return vs.get(e);
+  return ys.get(e);
 }
 function yc(e, t) {
-  return vs.set(e, t);
+  return ys.set(e, t);
 }
 function wr() {
-  return vs.clear();
+  return ys.clear();
 }
 function bc() {
-  return vs.stats();
+  return ys.stats();
 }
 let xt = null, Jn = null;
 function Xn() {
@@ -4064,7 +4064,7 @@ function Tc(e, t) {
   const n = Er(t), s = URL.createObjectURL(e), i = URL.revokeObjectURL.bind(URL), o = document.createElement("a");
   o.href = s, o.download = n, document.body.appendChild(o), o.click(), o.remove(), window.setTimeout(() => i(s), 0);
 }
-const wc = "Tavern Multi-TTS", Ns = "tavern_multi_tts", Sc = "0.1.0", Ls = "tavern-multi-tts-root", Ee = "[Tavern Multi-TTS]", ss = ["ZH", "EN", "JA", "AR", "ES"], xi = ["s2.1-pro-free", "s2.1-pro"], Ar = 3, Ir = [
+const wc = "Tavern Multi-TTS", Ls = "tavern_multi_tts", Sc = "1.0.0", ks = "tavern-multi-tts-root", Ee = "[Tavern Multi-TTS]", ss = ["ZH", "EN", "JA", "AR", "ES"], xi = ["s2.1-pro-free", "s2.1-pro"], Ar = 3, Ir = [
   "speech-02-hd",
   "speech-02-turbo",
   "speech-2.8-hd",
@@ -4087,7 +4087,7 @@ const wc = "Tavern Multi-TTS", Ns = "tavern_multi_tts", Sc = "0.1.0", Ls = "tave
   " <say char=“角色名”>“(laughs)你好呀！” </say>",
   "</VOICE_RULE>"
 ].join(`
-`), Js = [
+`), Xs = [
   "<VOICE_RULE>",
   "总则：",
   '请仅对角色：${mapped_characters} 的“直接台词”添加 <say char="角色名">...</say> 标签。',
@@ -4112,7 +4112,7 @@ const wc = "Tavern Multi-TTS", Ns = "tavern_multi_tts", Sc = "0.1.0", Ls = "tave
   '<say char="角色名" emo="哀:0.30,低落:0.15">我不想再等了。</say>',
   "</VOICE_RULE>"
 ].join(`
-`), Xs = [
+`), Ys = [
   "<VOICE_RULE>",
   '请仅对角色：${mapped_characters} 的直接台词添加 <say char="角色名">...</say> 标签。',
   "角色映射名单：${mapped_characters}",
@@ -4214,8 +4214,8 @@ const wc = "Tavern Multi-TTS", Ns = "tavern_multi_tts", Sc = "0.1.0", Ls = "tave
   injectDepth: 1,
   injectRole: "system",
   injectTemplate: Yn,
-  indexTtsInjectTemplate: Js,
-  fishAudioInjectTemplate: Xs
+  indexTtsInjectTemplate: Xs,
+  fishAudioInjectTemplate: Ys
 };
 function _t(e) {
   return typeof e == "object" && e !== null && !Array.isArray(e);
@@ -4227,7 +4227,7 @@ function Ac(e) {
   const t = ee(e, Yn) || Yn;
   return t === Ec ? Yn : t;
 }
-function ks(e, t) {
+function Os(e, t) {
   return typeof e == "boolean" ? e : t;
 }
 function Ve(e, t, n, s, i = !1) {
@@ -4323,7 +4323,7 @@ function Xt(e) {
   const t = _t(e) ? e : {};
   return {
     schemaVersion: Ar,
-    enabled: ks(t.enabled, gt.enabled),
+    enabled: Os(t.enabled, gt.enabled),
     ttsEngine: Ic(t.ttsEngine),
     apiKey: ee(t.apiKey, ""),
     groupId: ee(t.groupId, ""),
@@ -4342,7 +4342,7 @@ function Xt(e) {
     localGsviAuthToken: ee(t.localGsviAuthToken, ""),
     localGsviModel: ee(t.localGsviModel, ""),
     localGsviFormat: Lc(t.localGsviFormat),
-    localGsviUseReferenceAudio: ks(t.localGsviUseReferenceAudio, !1),
+    localGsviUseReferenceAudio: Os(t.localGsviUseReferenceAudio, !1),
     localGsviCharacter: ee(t.localGsviCharacter, ""),
     localGsviLanguage: ee(t.localGsviLanguage, "ja"),
     localGsviEmotion: ee(t.localGsviEmotion, ""),
@@ -4373,12 +4373,12 @@ function Xt(e) {
     fishAudioCharacterMappingPresets: Dc(
       t.fishAudioCharacterMappingPresets
     ),
-    injectEnabled: ks(t.injectEnabled, !0),
+    injectEnabled: Os(t.injectEnabled, !0),
     injectDepth: Ve(t.injectDepth, 0, 50, 1, !0),
     injectRole: Vc(t.injectRole),
     injectTemplate: Ac(t.injectTemplate),
-    indexTtsInjectTemplate: ee(t.indexTtsInjectTemplate, Js) || Js,
-    fishAudioInjectTemplate: ee(t.fishAudioInjectTemplate, Xs) || Xs
+    indexTtsInjectTemplate: ee(t.indexTtsInjectTemplate, Xs) || Xs,
+    fishAudioInjectTemplate: ee(t.fishAudioInjectTemplate, Ys) || Ys
   };
 }
 function St(e, t) {
@@ -4408,15 +4408,15 @@ function Bc(e, t, n = {}) {
   function m() {
     if (s)
       return !0;
-    const R = document.getElementById(Ls);
+    const R = document.getElementById(ks);
     R && R.remove();
     const O = e.findSettingsRoot();
-    return O ? (a = document.createElement("div"), a.id = Ls, a.dataset.tavernMultiTts = "settings", O.appendChild(a), t.mount(a, l()), r = e.onPageHide(() => {
+    return O ? (a = document.createElement("div"), a.id = ks, a.dataset.tavernMultiTts = "settings", O.appendChild(a), t.mount(a, l()), r = e.onPageHide(() => {
       g({ removeSettings: !1 });
     }), s = !0, n.startRuntime?.(), console.info(`${Ee} settings panel mounted`), !0) : !1;
   }
   function g(R) {
-    n.stopRuntime?.(), n.stopPlayback?.(), o?.(), o = null, i = !1, r?.(), r = null, t.unmount(), (a ?? document.getElementById(Ls))?.remove(), a = null, s = !1, R.removeSettings && e.removeSettings();
+    n.stopRuntime?.(), n.stopPlayback?.(), o?.(), o = null, i = !1, r?.(), r = null, t.unmount(), (a ?? document.getElementById(ks))?.remove(), a = null, s = !1, R.removeSettings && e.removeSettings();
   }
   function A() {
     s || i || (p(), !m() && (i = !0, o = e.onAppReady(() => {
@@ -4585,14 +4585,14 @@ function is(e) {
   }
   return t;
 }
-function ys(e, t, n) {
+function bs(e, t, n) {
   if (n === void 0) {
     console.info(`${Ee} [${e}] ${t}`);
     return;
   }
   console.info(`${Ee} [${e}] ${t}`, is(n));
 }
-function Ys(e, t, n) {
+function os(e, t, n) {
   if (n === void 0) {
     console.warn(`${Ee} [${e}] ${t}`);
     return;
@@ -4643,7 +4643,7 @@ function eu(e, t) {
   }
   return new C(`IndexTTS 请求失败：HTTP ${t}`, "http", t);
 }
-async function Os(e) {
+async function Fs(e) {
   try {
     const t = await e.text();
     try {
@@ -4713,7 +4713,7 @@ function ou(e) {
           n.timeoutMs
         );
         if (!i.ok)
-          throw await Os(i);
+          throw await Fs(i);
         const o = await i.json();
         return nu(o);
       } catch (i) {
@@ -4733,7 +4733,7 @@ function ou(e) {
         n.timeoutMs
       );
       if (!i.ok)
-        throw await Os(i);
+        throw await Fs(i);
       return su(await i.json());
     },
     async synthesize(n) {
@@ -4741,7 +4741,7 @@ function ou(e) {
         throw new C("IndexTTS 适配器收到了错误的引擎请求", "config");
       Qc(n);
       const s = Zc(n), i = Yt(n.baseUrl.trim(), "/v1/audio/speech");
-      ys("index_tts", "synthesize", {
+      bs("index_tts", "synthesize", {
         url: i,
         voiceId: s.voice,
         language: s.language,
@@ -4765,7 +4765,7 @@ function ou(e) {
         n.timeoutMs
       );
       if (!o.ok)
-        throw await Os(o);
+        throw await Fs(o);
       const r = o.headers.get("content-type");
       if (!qc(r))
         throw o.close(), new C(
@@ -5017,7 +5017,7 @@ function Tu(e) {
         throw new C("Fish Audio 适配器收到了错误的引擎请求", "config");
       gu(i);
       const o = pu(i);
-      ys("fish_audio", "synthesize", {
+      bs("fish_audio", "synthesize", {
         model: i.model,
         referenceId: o.reference_id,
         speed: o.prosody.speed,
@@ -5200,7 +5200,7 @@ function Vu(e) {
     n[s] = t.charCodeAt(s);
   return n;
 }
-function Fs(e) {
+function Ds(e) {
   const t = e?.trim() ?? "";
   return t ? { Authorization: `Bearer ${t}` } : {};
 }
@@ -5219,7 +5219,7 @@ function Nu(e) {
       l,
       {
         method: "GET",
-        headers: p ? Fs(o) : {},
+        headers: p ? Ds(o) : {},
         signal: a
       },
       r
@@ -5261,11 +5261,11 @@ function Nu(e) {
           const l = await pt(
             t,
             a,
-            { method: "GET", headers: Fs(s.authToken), signal: s.signal },
+            { method: "GET", headers: Ds(s.authToken), signal: s.signal },
             s.timeoutMs
           );
           if (!l.ok) {
-            Ys("local_gsvi", `GET /models/${r} failed`, {
+            os("local_gsvi", `GET /models/${r} failed`, {
               status: l.status
             }), l.close();
             continue;
@@ -5292,7 +5292,7 @@ function Nu(e) {
         } catch (l) {
           if (l instanceof C && l.code === "cancelled")
             throw l;
-          Ys("local_gsvi", `GET /models/${r} failed`);
+          os("local_gsvi", `GET /models/${r} failed`);
         }
       }
       if (o.length === 0)
@@ -5308,9 +5308,9 @@ function Nu(e) {
       Iu(s);
       const i = Au(s), o = {
         "Content-Type": "application/json",
-        ...Fs(s.authToken)
+        ...Ds(s.authToken)
       };
-      ys("local_gsvi", "synthesize", {
+      bs("local_gsvi", "synthesize", {
         url: i.url,
         model: i.modelName,
         version: i.version,
@@ -5367,7 +5367,7 @@ const Lu = {
     voice: "https://api-bj.minimaxi.com/v1/get_voice"
   }
 }, ku = /* @__PURE__ */ new Set([408, 409, 429, 500, 502, 503, 504]), Ou = /* @__PURE__ */ new Set([1e3, 1001, 1002, 1039]), ao = 2, Fu = "tavern_multi_tts_voice_catalog_v1", Du = 1440 * 60 * 1e3;
-function os(e) {
+function rs(e) {
   return e.replace(/^Bearer\s+/i, "").trim();
 }
 function si(e) {
@@ -5401,7 +5401,7 @@ function $u(e) {
   };
 }
 function co(e) {
-  return `Bearer ${os(e)}`;
+  return `Bearer ${rs(e)}`;
 }
 function Gu(e) {
   const t = e.trim(), n = new Uint8Array(t.length / 2);
@@ -5439,16 +5439,21 @@ function Hu(e, t) {
 }
 function Ku(e, t, n) {
   const s = t.trim();
-  s && localStorage.setItem(
-    $r(e, s),
-    JSON.stringify({
-      expires_at: Date.now() + Du,
-      items: n
-    })
-  );
+  if (s)
+    try {
+      localStorage.setItem(
+        $r(e, s),
+        JSON.stringify({
+          expires_at: Date.now() + Du,
+          items: n
+        })
+      );
+    } catch {
+      os("minimax", "voice catalog cache write failed");
+    }
 }
 function zu(e) {
-  const t = os(e.apiKey), n = e.groupId.trim(), s = e.voiceId.trim();
+  const t = rs(e.apiKey), n = e.groupId.trim(), s = e.voiceId.trim();
   if (!t || !n || !s)
     throw new C("MiniMax 引擎缺少必要配置：API Key / Group ID / Voice ID", "config");
   if (!e.text.trim())
@@ -5467,7 +5472,7 @@ function Xu(e) {
     async checkHealth(n) {
       if (n.engine !== "minimax")
         throw new C("MiniMax 适配器收到了错误的引擎请求", "config");
-      if (!os(n.apiKey))
+      if (!rs(n.apiKey))
         return { ok: !1, message: "请先填写 MiniMax API Key" };
       try {
         return await this.listVoices({ ...n, forceRefresh: !0 }), { ok: !0, message: "MiniMax 服务可用" };
@@ -5478,7 +5483,7 @@ function Xu(e) {
     async listVoices(n) {
       if (n.engine !== "minimax")
         throw new C("MiniMax 适配器收到了错误的引擎请求", "config");
-      const s = os(n.apiKey);
+      const s = rs(n.apiKey);
       if (!s)
         throw new C("请先填写 API Key", "config");
       const i = si(n.region);
@@ -5530,7 +5535,7 @@ function Xu(e) {
         Authorization: co(n.apiKey),
         "Content-Type": "application/json"
       };
-      ys("minimax", "synthesize", {
+      bs("minimax", "synthesize", {
         model: s.model,
         voiceId: s.voice_setting.voice_id,
         region: si(n.region),
@@ -5556,7 +5561,7 @@ function Xu(e) {
         if (!l.ok || (m.base_resp?.status_code ?? 0) !== 0) {
           const I = m.base_resp?.status_code ?? l.status, G = m.base_resp?.status_msg ?? l.statusText ?? "unknown error";
           if (r = `MiniMax 请求失败：code=${I}, msg=${G}`, Ju(l.status, I) && a < ao) {
-            Ys("minimax", "retryable synthesize failure", {
+            os("minimax", "retryable synthesize failure", {
               status: l.status,
               attempt: a
             }), await Jc(250 * (a + 1));
@@ -5605,7 +5610,7 @@ function ef(e) {
   const t = Qu(e).join("、") || "（未配置角色映射）";
   return qu(e).replaceAll("${target_characters}", t).replaceAll("${mapped_characters}", t);
 }
-function Ds(e, t) {
+function $s(e, t) {
   return !t.enabled || !t.injectEnabled ? (e.deleteExtensionPrompt(ii), { applied: !1 }) : (e.setExtensionPrompt(
     ii,
     ef(t),
@@ -5754,7 +5759,7 @@ async function hf(e, t) {
   });
   await Promise.all(i);
 }
-const Vn = "data-tavern-multi-tts-rendered", wi = "data-tavern-multi-tts-swipe", bs = "tavern-multi-tts-segment", rs = "tavern-multi-tts-fallback-list";
+const Vn = "data-tavern-multi-tts-rendered", wi = "data-tavern-multi-tts-swipe", xs = "tavern-multi-tts-segment", as = "tavern-multi-tts-fallback-list";
 function gf(e, t, n) {
   return `${e}:${t}:${n}`;
 }
@@ -5772,14 +5777,14 @@ function _f(e) {
   return e.querySelector(".mes_text");
 }
 function jr(e, t) {
-  const n = e.getAttribute(Vn) === "true", s = e.querySelector(`.${bs}`) !== null;
+  const n = e.getAttribute(Vn) === "true", s = e.querySelector(`.${xs}`) !== null;
   return !n || !s ? !1 : t === void 0 ? !0 : e.getAttribute(wi) === String(t);
 }
 function Ot(e = document) {
-  e.querySelectorAll(`.${bs}`).forEach((t) => {
+  e.querySelectorAll(`.${xs}`).forEach((t) => {
     const n = t.querySelector(".tavern-multi-tts-text")?.textContent ?? "";
     t.replaceWith(document.createTextNode(n));
-  }), e.querySelectorAll(`.${rs}`).forEach((t) => t.remove()), e.querySelectorAll(`[${Vn}]`).forEach((t) => {
+  }), e.querySelectorAll(`.${as}`).forEach((t) => t.remove()), e.querySelectorAll(`[${Vn}]`).forEach((t) => {
     t.removeAttribute(Vn), t.removeAttribute(wi);
   });
 }
@@ -5800,7 +5805,7 @@ function yf(e, t, n, s) {
   let r = o.nextNode();
   for (; r; ) {
     const a = r.parentElement;
-    if (a && !a.closest(`.${bs}`) && !a.closest(`.${rs}`) && !a.closest(".mes_buttons")) {
+    if (a && !a.closest(`.${xs}`) && !a.closest(`.${as}`) && !a.closest(".mes_buttons")) {
       const l = r.nodeValue ?? "";
       for (const p of i) {
         const m = l.indexOf(p);
@@ -5821,7 +5826,7 @@ function mo(e, t) {
 }
 function Tf(e, t, n, s, i, o, r) {
   const a = gf(e, t, n.index), l = document.createElement("span");
-  l.className = bs, l.dataset.tavernMultiTtsKey = a;
+  l.className = xs, l.dataset.tavernMultiTtsKey = a;
   const p = document.createElement("span");
   p.className = "tavern-multi-tts-text", p.textContent = s;
   const m = document.createElement("span");
@@ -5906,9 +5911,9 @@ function wf(e, t, n, s, i, o = 0) {
     );
     yf(r, p.text, p.displayText, m) ? l += 1 : a.push(m);
   }
-  if (r.querySelectorAll(`.${rs}`).forEach((p) => p.remove()), a.length > 0) {
+  if (r.querySelectorAll(`.${as}`).forEach((p) => p.remove()), a.length > 0) {
     const p = document.createElement("div");
-    p.className = rs, a.forEach((m) => p.append(m, document.createTextNode(" "))), r.append(p), l += a.length;
+    p.className = as, a.forEach((m) => p.append(m, document.createTextNode(" "))), r.append(p), l += a.length;
   }
   return l > 0 && (e.setAttribute(Vn, "true"), e.setAttribute(wi, String(o))), l;
 }
@@ -6043,7 +6048,7 @@ function Xr(e, t, n, s) {
     timeoutMs: e.requestTimeoutMs
   };
 }
-function $s(e) {
+function Gs(e) {
   return e.ttsEngine === "index_tts" ? e.indexTtsBaseUrl.trim() ? {
     engine: "index_tts",
     text: "catalog",
@@ -6353,10 +6358,10 @@ function Ef(e) {
     e.eventSource.on(P, F), i.push(() => e.eventSource.removeListener(P, F));
   }
   function an() {
-    o || (o = !0, Ds(e, l()), Ge(e.eventNames.messageReceived, $e), Ge(e.eventNames.messageRendered, $e), Ge(e.eventNames.messageUpdated, Ct), Ge(e.eventNames.messageSwiped, Pt), Ge(e.eventNames.moreMessagesLoaded, () => {
+    o || (o = !0, $s(e, l()), Ge(e.eventNames.messageReceived, $e), Ge(e.eventNames.messageRendered, $e), Ge(e.eventNames.messageUpdated, Ct), Ge(e.eventNames.messageSwiped, Pt), Ge(e.eventNames.moreMessagesLoaded, () => {
       We({ skipPrefetch: !0 });
     }), Ge(e.eventNames.chatChanged, () => {
-      I(), t.forEach((P) => P.stop()), t.clear(), Xn(), Ds(e, l()), We({ skipPrefetch: !0 });
+      I(), t.forEach((P) => P.stop()), t.clear(), Xn(), $s(e, l()), We({ skipPrefetch: !0 });
     }), We({ skipPrefetch: !0 }), console.info(`${Ee} chat runtime started`));
   }
   function Rt() {
@@ -6366,7 +6371,7 @@ function Ef(e) {
     I(), t.forEach((P) => P.stop()), t.clear(), Xn(), Ot(document);
   }
   function vt() {
-    Ds(e, l());
+    $s(e, l());
   }
   function yt() {
     jt(), l().enabled && We({ skipPrefetch: !0 });
@@ -6422,13 +6427,13 @@ function Zr() {
   const e = Yr();
   return {
     readRawSettings() {
-      return e.extensionSettings[Ns];
+      return e.extensionSettings[Ls];
     },
     writeSettings(t) {
-      e.extensionSettings[Ns] = t, e.saveSettingsDebounced();
+      e.extensionSettings[Ls] = t, e.saveSettingsDebounced();
     },
     removeSettings() {
-      delete e.extensionSettings[Ns], e.saveSettingsDebounced();
+      delete e.extensionSettings[Ls], e.saveSettingsDebounced();
     },
     findSettingsRoot: Hc,
     onAppReady(t) {
@@ -6789,7 +6794,7 @@ const Bf = ["data-color-scheme"], Hf = { class: "inline-drawer" }, Kf = { class:
       await y(
         async () => {
           ye("connecting");
-          const c = $s(n);
+          const c = Gs(n);
           if (!c) {
             const W = v();
             ye("offline", W), K(W, !0);
@@ -6899,7 +6904,7 @@ const Bf = ["data-color-scheme"], Hf = { class: "inline-drawer" }, Kf = { class:
         await y(
           async () => {
             ye("connecting");
-            const _ = $s(n);
+            const _ = Gs(n);
             if (!_ || _.engine !== "fish_audio") {
               const d = "请先填写 Fish Audio API Key";
               ye("offline", d), K(d, !0);
@@ -6920,7 +6925,7 @@ const Bf = ["data-color-scheme"], Hf = { class: "inline-drawer" }, Kf = { class:
       await y(
         async () => {
           ye("connecting");
-          const _ = $s(n);
+          const _ = Gs(n);
           if (!_ || _.engine !== "index_tts") {
             const d = "请先填写 IndexTTS 服务地址";
             ye("offline", d), K(d, !0);

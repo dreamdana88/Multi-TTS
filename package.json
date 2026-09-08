@@ -1,6 +1,6 @@
 {
   "name": "tavern-multi-tts",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "SillyTavern third-party extension that adds multi-engine, multi-character TTS.",

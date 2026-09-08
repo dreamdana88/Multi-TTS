@@ -18,7 +18,7 @@ function mountPanel(
   document.body.innerHTML = '<div id="root"></div>';
   const app = createApp(SettingsPanel, {
     displayName: 'Tavern Multi-TTS',
-    version: '0.1.0',
+    version: '1.0.0',
     settings,
     onSettingsChange,
   });
