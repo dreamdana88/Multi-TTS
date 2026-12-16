@@ -120,32 +120,150 @@ function replaceTextNode(node: Text, start: number, length: number, replacement:
   matched.replaceWith(replacement);
 }
 
+const LEADING_EDGE_TAG_REGEX = /^(?:\[[A-Za-z][A-Za-z\s,'".!?-]{0,39}\]|\([a-z-]+\))\s*/i;
+const TRAILING_EDGE_TAG_REGEX = /\s*(?:\[[A-Za-z][A-Za-z\s,'".!?-]{0,39}\]|\([a-z-]+\))$/i;
+
+function splitStrippedEdgeTags(raw_text: string, display_text: string) {
+  const raw = raw_text.trim();
+  const display = display_text.trim();
+  if (!raw || !display || raw === display) {
+    return { leading: [] as string[], inner: raw, trailing: [] as string[] };
+  }
+  let inner = raw;
+  const leading: string[] = [];
+  while (true) {
+    const match = inner.match(LEADING_EDGE_TAG_REGEX);
+    if (!match || display.startsWith(match[0].trim())) {
+      break;
+    }
+    leading.push(match[0].trim());
+    inner = inner.slice(match[0].length);
+  }
+  const trailing: string[] = [];
+  while (true) {
+    const match = inner.match(TRAILING_EDGE_TAG_REGEX);
+    if (!match || display.endsWith(match[0].trim())) {
+      break;
+    }
+    trailing.unshift(match[0].trim());
+    inner = inner.slice(0, inner.length - match[0].length);
+  }
+  return { leading, inner: inner.trim(), trailing };
+}
+
+function isEligibleTextNode(node: Node | null, segment?: HTMLElement): node is Text {
+  if (!node || node.nodeType !== Node.TEXT_NODE) {
+    return false;
+  }
+  if (segment?.contains(node)) {
+    return false;
+  }
+  const parent = node.parentElement;
+  return Boolean(
+    parent &&
+    !parent.closest(`.${SEGMENT_CLASS}`) &&
+    !parent.closest(`.${FALLBACK_CLASS}`) &&
+    !parent.closest('.mes_buttons'),
+  );
+}
+
+function stripAdjacentEdgeTags(
+  text_root: HTMLElement,
+  segment: HTMLElement,
+  leading: string[],
+  trailing: string[],
+) {
+  if (leading.length > 0) {
+    const walker = document.createTreeWalker(
+      text_root,
+      NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+    );
+    walker.currentNode = segment;
+    let index = leading.length - 1;
+    let node = walker.previousNode();
+    while (node && index >= 0) {
+      if (isEligibleTextNode(node, segment)) {
+        let value = node.nodeValue ?? '';
+        if (value.trim()) {
+          while (index >= 0) {
+            const part = leading[index];
+            const trimmed_end = value.trimEnd();
+            if (!trimmed_end.endsWith(part)) {
+              break;
+            }
+            value = trimmed_end.slice(0, trimmed_end.length - part.length);
+            index -= 1;
+          }
+          node.nodeValue = value;
+          if (value.trim()) {
+            break;
+          }
+        }
+      }
+      node = walker.previousNode();
+    }
+  }
+
+  if (trailing.length > 0) {
+    const walker = document.createTreeWalker(
+      text_root,
+      NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+    );
+    walker.currentNode = segment;
+    let index = 0;
+    let node = walker.nextNode();
+    while (node && index < trailing.length) {
+      if (isEligibleTextNode(node, segment)) {
+        let value = node.nodeValue ?? '';
+        if (value.trim()) {
+          while (index < trailing.length) {
+            const part = trailing[index];
+            const trimmed_start = value.trimStart();
+            if (!trimmed_start.startsWith(part)) {
+              break;
+            }
+            value = trimmed_start.slice(part.length);
+            index += 1;
+          }
+          node.nodeValue = value;
+          if (value.trim()) {
+            break;
+          }
+        }
+      }
+      node = walker.nextNode();
+    }
+  }
+}
+
 function mountSegmentInline(
   text_root: HTMLElement,
   raw_text: string,
   display_text: string,
   segment: HTMLElement,
 ): boolean {
-  const candidates = [raw_text, display_text].map((item) => item.trim()).filter(Boolean);
+  const { leading, inner, trailing } = splitStrippedEdgeTags(raw_text, display_text);
+  const raw_trimmed = raw_text.trim();
+  const candidates = [...new Set([raw_trimmed, inner, display_text.trim()].filter(Boolean))];
   const walker = document.createTreeWalker(text_root, NodeFilter.SHOW_TEXT);
   let node = walker.nextNode() as Text | null;
   while (node) {
-    const parent = node.parentElement;
-    if (
-      parent &&
-      !parent.closest(`.${SEGMENT_CLASS}`) &&
-      !parent.closest(`.${FALLBACK_CLASS}`) &&
-      !parent.closest('.mes_buttons')
-    ) {
+    if (isEligibleTextNode(node)) {
       const content = node.nodeValue ?? '';
       for (const candidate of candidates) {
         const exact_index = content.indexOf(candidate);
         if (exact_index >= 0) {
           replaceTextNode(node, exact_index, candidate.length, segment);
+          if (candidate !== raw_trimmed) {
+            stripAdjacentEdgeTags(text_root, segment, leading, trailing);
+          }
           return true;
         }
         if (compactForMatch(content) === compactForMatch(candidate)) {
           node.replaceWith(segment);
+          if (candidate !== raw_trimmed) {
+            stripAdjacentEdgeTags(text_root, segment, leading, trailing);
+          }
           return true;
         }
       }

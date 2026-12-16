@@ -220,4 +220,75 @@ describe('message decoration', () => {
     await Promise.resolve();
     expect(root.querySelector(`.${SEGMENT_CLASS}`)?.classList.contains('is-error')).toBe(false);
   });
+
+  it('hides Fish Audio and MiniMax tags split outside <q> quotes without touching narration', () => {
+    const root = createMessage(
+      8,
+      '<p>[sigh]<q>「ああ、残念ながらね。バッチリ見えてるよ」</q>（啊，遗憾的是呢。看得一清二楚哦）</p>' +
+        '<p>他低声道：[voice drops, cold] <q>「我只问最后一遍。[pause]你到底是谁？」</q> [sigh] 空气凝固了。</p>' +
+        '<p>(laughs) <q>「你好呀！」</q></p>',
+    );
+    decorateMessageElement(
+      root,
+      8,
+      [
+        {
+          index: 0,
+          text: '[sigh]「ああ、残念ながらね。バッチリ見えてるよ」',
+          displayText: '「ああ、残念ながらね。バッチリ見えてるよ」',
+          ttsText: '[sigh]「ああ、残念ながらね。バッチリ見えてるよ」',
+          char: '卡卡西',
+        },
+        {
+          index: 1,
+          text: '[voice drops, cold]「我只问最后一遍。[pause]你到底是谁？」[sigh]',
+          displayText: '「我只问最后一遍。你到底是谁？」',
+          ttsText: '[voice drops, cold]「我只问最后一遍。[pause]你到底是谁？」[sigh]',
+          char: '卡卡西',
+        },
+        {
+          index: 2,
+          text: '(laughs)「你好呀！」',
+          displayText: '「你好呀！」',
+          ttsText: '(laughs)「你好呀！」',
+          char: '爱丽丝',
+        },
+      ],
+      { ensureAudio: vi.fn(async () => ({ blob: new Blob(['x']) })), downloadAudio: vi.fn() },
+      new Map(),
+    );
+
+    expect(root.querySelector(`.${FALLBACK_CLASS}`)).toBeNull();
+    expect(root.querySelectorAll(`.${SEGMENT_CLASS}`)).toHaveLength(3);
+    const text = root.querySelector('.mes_text')!.textContent!;
+    expect(text).not.toContain('[sigh]');
+    expect(text).not.toContain('[voice drops, cold]');
+    expect(text).not.toContain('[pause]');
+    expect(text).not.toContain('(laughs)');
+    expect(text).toContain('「ああ、残念ながらね。バッチリ見えてるよ」');
+    expect(text).toContain('（啊，遗憾的是呢。看得一清二楚哦）');
+    expect(text).toContain('他低声道：');
+    expect(text).toContain('「我只问最后一遍。你到底是谁？」');
+    expect(text).toContain('空气凝固了。');
+    expect(text).toContain('「你好呀！」');
+  });
+
+  it('keeps non-stripped text adjacent to <q> untouched', () => {
+    const root = createMessage(9, '<p>[中文提示]<q>「你好」</q></p>');
+    decorateMessageElement(
+      root,
+      9,
+      [
+        {
+          index: 0,
+          text: '[中文提示]「你好」',
+          displayText: '[中文提示]「你好」',
+          ttsText: '[中文提示]「你好」',
+        },
+      ],
+      { ensureAudio: vi.fn(async () => ({ blob: new Blob(['x']) })), downloadAudio: vi.fn() },
+      new Map(),
+    );
+    expect(root.querySelector('.mes_text')?.textContent).toContain('[中文提示]');
+  });
 });
