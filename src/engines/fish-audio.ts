@@ -3,25 +3,17 @@ import { TtsRequestError } from './request-error';
 import { logEngineInfo } from './safe-log';
 import {
   FISH_AUDIO_MODELS,
-  type EngineHealth,
   type FishAudioModel,
   type FishAudioSynthesisRequest,
   type TtsEngineAdapter,
   type VoiceDescriptor,
 } from './contract';
 
-export const FISH_AUDIO_BRIDGE_HEALTH_ENDPOINT =
-  '/api/plugins/multi-tts-fish-bridge/health' as const;
-export const FISH_AUDIO_BRIDGE_MODELS_ENDPOINT =
-  '/api/plugins/multi-tts-fish-bridge/models' as const;
-export const FISH_AUDIO_BRIDGE_SPEECH_ENDPOINT =
-  '/api/plugins/multi-tts-fish-bridge/speech' as const;
-export const FISH_AUDIO_BRIDGE_API_VERSION = '1' as const;
-export const FISH_AUDIO_BRIDGE_UNAVAILABLE_MESSAGE = [
-  'Fish Bridge：不可用',
-  '未安装桥接，或 SillyTavern 未启用 Server Plugins。',
-].join('\n');
-export const FISH_AUDIO_BRIDGE_INCOMPATIBLE_MESSAGE = 'Fish Bridge：版本不兼容';
+export const FISH_AUDIO_API_ORIGIN = 'https://api.fish.audio';
+export const FISH_AUDIO_MODEL_ENDPOINT = `${FISH_AUDIO_API_ORIGIN}/model`;
+export const FISH_AUDIO_SPEECH_ENDPOINT = `${FISH_AUDIO_API_ORIGIN}/v1/tts`;
+
+const NETWORK_ERROR = '无法连接 Fish Audio 服务，请检查网络或代理';
 
 const FISH_AUDIO_AUDIO_TYPES = new Set([
   'audio/mpeg',
@@ -39,13 +31,8 @@ const FISH_AUDIO_UNAVAILABLE_STATES = new Set([
   'unavailable',
 ]);
 
-type HostRequestHeaders = Record<string, string>;
-type HostRequestHeadersProvider = (options?: { omitContentType?: boolean }) => unknown;
-
-let host_request_headers_promise: Promise<HostRequestHeaders> | null = null;
-
 export function isFishAudioModel(value: unknown): value is FishAudioModel {
-  return (FISH_AUDIO_MODELS as readonly string[]).includes(String(value));
+  return FISH_AUDIO_MODELS.some((model) => model === value);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -53,63 +40,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function normalizeFishAudioApiKey(value: string): string {
-  return value.replace(/^Bearer\s+/i, '').trim();
-}
-
-function normalizeHostRequestHeaders(value: unknown): HostRequestHeaders {
-  if (value instanceof Headers) {
-    const headers: HostRequestHeaders = {};
-    value.forEach((header_value, header_name) => {
-      headers[header_name] = header_value;
-    });
-    return headers;
-  }
-  if (!isRecord(value)) {
-    return {};
-  }
-  return Object.fromEntries(
-    Object.entries(value).filter(
-      (entry): entry is [string, string] => typeof entry[1] === 'string',
-    ),
-  );
-}
-
-async function getHostRequestHeaders(): Promise<HostRequestHeaders> {
-  const global_provider = (
-    globalThis as typeof globalThis & {
-      getRequestHeaders?: HostRequestHeadersProvider;
-    }
-  ).getRequestHeaders;
-  if (typeof global_provider === 'function') {
-    return normalizeHostRequestHeaders(global_provider({ omitContentType: true }));
-  }
-
-  if (typeof window === 'undefined') {
-    return {};
-  }
-
-  const host_script_path = '/script.js';
-  host_request_headers_promise ??= import(/* @vite-ignore */ host_script_path)
-    .then((module) => {
-      const provider = (module as { getRequestHeaders?: HostRequestHeadersProvider })
-        .getRequestHeaders;
-      return typeof provider === 'function'
-        ? normalizeHostRequestHeaders(provider({ omitContentType: true }))
-        : {};
-    })
-    .catch(() => ({}));
-  return await host_request_headers_promise;
-}
-
-async function buildBridgeHeaders(api_key?: string, json = false): Promise<HostRequestHeaders> {
-  const headers = await getHostRequestHeaders();
-  if (json) {
-    headers['Content-Type'] = 'application/json';
-  }
-  if (api_key) {
-    headers['X-Fish-API-Key'] = normalizeFishAudioApiKey(api_key);
-  }
-  return headers;
+  return value
+    .trim()
+    .replace(/^Bearer\s+/i, '')
+    .trim();
 }
 
 export function buildFishAudioSpeechPayload(request: FishAudioSynthesisRequest) {
@@ -128,31 +62,7 @@ export function buildFishAudioSpeechPayload(request: FishAudioSynthesisRequest) 
 }
 
 export function buildFishAudioModelUrl(): string {
-  return FISH_AUDIO_BRIDGE_MODELS_ENDPOINT;
-}
-
-function bridgeUnavailable(): TtsRequestError {
-  return new TtsRequestError(FISH_AUDIO_BRIDGE_UNAVAILABLE_MESSAGE, 'config');
-}
-
-function bridgeIncompatible(): TtsRequestError {
-  return new TtsRequestError(FISH_AUDIO_BRIDGE_INCOMPATIBLE_MESSAGE, 'config');
-}
-
-async function fetchFishBridge(
-  fetch_impl: FetchLike,
-  url: string,
-  init: RequestInit,
-  timeout_ms: number,
-): Promise<TimedHttpResponse> {
-  try {
-    return await fetchWithTimeout(fetch_impl, url, init, timeout_ms);
-  } catch (error) {
-    if (error instanceof TtsRequestError) {
-      throw error;
-    }
-    throw bridgeUnavailable();
-  }
+  return `${FISH_AUDIO_MODEL_ENDPOINT}?self=true&page_size=100&page_number=1`;
 }
 
 function assertFishAudioRequest(request: FishAudioSynthesisRequest) {
@@ -160,7 +70,7 @@ function assertFishAudioRequest(request: FishAudioSynthesisRequest) {
     throw new TtsRequestError('请先填写 Fish Audio API Key', 'config');
   }
   if (!isFishAudioModel(request.model)) {
-    throw new TtsRequestError('Fish Audio 仅支持 S2.1 Pro Free 或 S2.1 Pro', 'config');
+    throw new TtsRequestError('Fish Audio 仅支持 S3 Pro Free、S3 Pro 或 Drama 3', 'config');
   }
   if (!request.referenceId.trim()) {
     throw new TtsRequestError('请先填写 Fish Audio 音色模型 ID', 'config');
@@ -198,82 +108,27 @@ function statusMessage(status: number, operation: 'models' | 'synthesize'): stri
   return `HTTP ${status}`;
 }
 
-async function readBridgeError(
-  response: TimedHttpResponse,
-  operation: 'models' | 'synthesize' | 'health',
-): Promise<TtsRequestError> {
+async function readErrorDetail(response: TimedHttpResponse, request: FishAudioSynthesisRequest) {
   let payload: unknown;
   try {
     payload = await response.json();
-  } catch {
-    return bridgeUnavailable();
+  } catch (error) {
+    if (error instanceof TtsRequestError && error.code !== 'invalid_json') throw error;
+    return '';
   }
-  if (!isRecord(payload)) {
-    return bridgeUnavailable();
-  }
-
-  const code = typeof payload.code === 'string' ? payload.code : '';
-  const message = typeof payload.message === 'string' ? payload.message.trim() : '';
-  if (code === 'timeout') {
-    return new TtsRequestError(message || '请求超时', 'timeout', response.status);
-  }
-  if (code === 'cancelled') {
-    return new TtsRequestError(message || '请求已取消', 'cancelled', response.status);
-  }
-  if (code === 'bridge_missing_api_key') {
-    return new TtsRequestError('请先填写 Fish Audio API Key', 'config', response.status);
-  }
-  if (code.startsWith('fish_') && operation !== 'health') {
-    const label = statusMessage(response.status, operation);
-    return new TtsRequestError(
-      message && message.length <= 160
-        ? `Fish Audio 请求失败：${label}（${message}）`
-        : `Fish Audio 请求失败：${label}`,
-      'http',
-      response.status,
-    );
-  }
-  return bridgeUnavailable();
-}
-
-async function readFishBridgeHealth(
-  fetch_impl: FetchLike,
-  request: FishAudioSynthesisRequest,
-): Promise<void> {
-  const response = await fetchFishBridge(
-    fetch_impl,
-    FISH_AUDIO_BRIDGE_HEALTH_ENDPOINT,
-    {
-      method: 'GET',
-      headers: await buildBridgeHeaders(),
-      credentials: 'same-origin',
-      signal: request.signal,
-    },
-    request.timeoutMs,
-  );
-  try {
-    if (!response.ok) {
-      throw await readBridgeError(response, 'health');
-    }
-    let payload: unknown;
-    try {
-      payload = await response.json();
-    } catch {
-      throw bridgeUnavailable();
-    }
-    if (
-      !isRecord(payload) ||
-      payload.ok !== true ||
-      payload.api_version !== FISH_AUDIO_BRIDGE_API_VERSION
-    ) {
-      if (isRecord(payload) && payload.api_version !== FISH_AUDIO_BRIDGE_API_VERSION) {
-        throw bridgeIncompatible();
-      }
-      throw bridgeUnavailable();
-    }
-  } finally {
-    response.close();
-  }
+  if (!isRecord(payload)) return '';
+  const detail = [payload.message, payload.detail]
+    .find((value): value is string => typeof value === 'string' && Boolean(value.trim()))
+    ?.trim();
+  // 上游有时会回显请求内容或鉴权头；可疑信息整段舍弃，而非截断后再脱敏。
+  if (
+    !detail ||
+    detail.includes(normalizeFishAudioApiKey(request.apiKey)) ||
+    (request.text.trim() && detail.includes(request.text.trim())) ||
+    /authorization|bearer|api[_ -]?key|token|cookie|password|secret|https?:|[\r\n<>]/i.test(detail)
+  )
+    return '';
+  return detail.length > 160 ? `${detail.slice(0, 160)}…` : detail;
 }
 
 function parseFishAudioVoiceCatalog(payload: unknown): VoiceDescriptor[] {
@@ -325,58 +180,63 @@ function isAudioMp3ContentType(value: string | null): boolean {
   return FISH_AUDIO_AUDIO_TYPES.has(media);
 }
 
-function toHealthResult(error: unknown): EngineHealth {
-  if (error instanceof TtsRequestError) {
-    return { ok: false, message: error.message };
-  }
-  return {
-    ok: false,
-    message: FISH_AUDIO_BRIDGE_UNAVAILABLE_MESSAGE,
-  };
-}
-
 export function createFishAudioAdapter(options?: { fetchImpl?: FetchLike }): TtsEngineAdapter {
   const fetch_impl = options?.fetchImpl ?? fetch;
 
-  async function listModels(request: FishAudioSynthesisRequest): Promise<VoiceDescriptor[]> {
-    if (request.engine !== 'fish_audio') {
-      throw new TtsRequestError('Fish Audio 适配器收到了错误的引擎请求', 'config');
-    }
+  async function send<T>(
+    request: FishAudioSynthesisRequest,
+    operation: 'models' | 'synthesize',
+    read: (response: TimedHttpResponse) => Promise<T>,
+  ): Promise<T> {
     const api_key = normalizeFishAudioApiKey(request.apiKey);
     if (!api_key) {
       throw new TtsRequestError('请先填写 Fish Audio API Key', 'config');
     }
-    const response = await fetchFishBridge(
-      fetch_impl,
-      buildFishAudioModelUrl(),
-      {
-        method: 'POST',
-        headers: await buildBridgeHeaders(api_key),
-        credentials: 'same-origin',
-        signal: request.signal,
-      },
-      request.timeoutMs,
-    );
+    const authorization = `Bearer ${api_key}`;
+    const models = operation === 'models';
+    const init: RequestInit = models
+      ? { method: 'GET', headers: { Authorization: authorization, Accept: 'application/json' } }
+      : {
+          method: 'POST',
+          headers: {
+            Authorization: authorization,
+            'Content-Type': 'application/json',
+            Accept: 'audio/mpeg',
+            model: request.model,
+          },
+          body: JSON.stringify(buildFishAudioSpeechPayload(request)),
+        };
+
+    let response: TimedHttpResponse | undefined;
     try {
+      response = await fetchWithTimeout(
+        fetch_impl,
+        models ? buildFishAudioModelUrl() : FISH_AUDIO_SPEECH_ENDPOINT,
+        { ...init, signal: request.signal },
+        request.timeoutMs,
+      );
       if (!response.ok) {
-        throw await readBridgeError(response, 'models');
+        const detail = await readErrorDetail(response, request);
+        const label = statusMessage(response.status, operation);
+        throw new TtsRequestError(
+          `Fish Audio 请求失败：${label}${detail ? `（${detail}）` : ''}`,
+          'http',
+          response.status,
+        );
       }
-      return parseFishAudioVoiceCatalog(await response.json());
+      return await read(response);
     } catch (error) {
-      if (error instanceof TtsRequestError) {
-        throw error;
-      }
-      throw new TtsRequestError('Fish Bridge 返回了无法解析的模型列表', 'invalid_json');
+      if (error instanceof TtsRequestError) throw error;
+      throw new TtsRequestError(NETWORK_ERROR, 'http');
     } finally {
-      response.close();
+      response?.close();
     }
   }
 
-  async function ensureBridge(request: FishAudioSynthesisRequest): Promise<void> {
-    if (request.engine !== 'fish_audio') {
-      throw new TtsRequestError('Fish Audio 适配器收到了错误的引擎请求', 'config');
-    }
-    await readFishBridgeHealth(fetch_impl, request);
+  function listModels(request: FishAudioSynthesisRequest) {
+    return send(request, 'models', async (response) =>
+      parseFishAudioVoiceCatalog(await response.json()),
+    );
   }
 
   return {
@@ -386,53 +246,36 @@ export function createFishAudioAdapter(options?: { fetchImpl?: FetchLike }): Tts
         throw new TtsRequestError('Fish Audio 适配器收到了错误的引擎请求', 'config');
       }
       try {
-        await ensureBridge(request);
         const voices = await listModels(request);
         return { ok: true, message: `Fish Audio 服务在线，可用音色模型 ${voices.length} 个` };
       } catch (error) {
-        return toHealthResult(error);
+        return {
+          ok: false,
+          message: error instanceof TtsRequestError ? error.message : NETWORK_ERROR,
+        };
       }
     },
     async listVoices(request) {
       if (request.engine !== 'fish_audio') {
         throw new TtsRequestError('Fish Audio 适配器收到了错误的引擎请求', 'config');
       }
-      await ensureBridge(request);
-      return await listModels(request);
+      return listModels(request);
     },
     async synthesize(request) {
       if (request.engine !== 'fish_audio') {
         throw new TtsRequestError('Fish Audio 适配器收到了错误的引擎请求', 'config');
       }
       assertFishAudioRequest(request);
-      const payload = buildFishAudioSpeechPayload(request);
       logEngineInfo('fish_audio', 'synthesize', {
         model: request.model,
-        referenceId: payload.reference_id,
-        speed: payload.prosody.speed,
-        volume: payload.prosody.volume,
+        speed: request.speed,
+        volume: request.volume,
         text: request.text,
       });
-      const response = await fetchFishBridge(
-        fetch_impl,
-        FISH_AUDIO_BRIDGE_SPEECH_ENDPOINT,
-        {
-          method: 'POST',
-          headers: await buildBridgeHeaders(request.apiKey, true),
-          credentials: 'same-origin',
-          body: JSON.stringify({ ...payload, model: request.model }),
-          signal: request.signal,
-        },
-        request.timeoutMs,
-      );
-      try {
-        if (!response.ok) {
-          throw await readBridgeError(response, 'synthesize');
-        }
-        const content_type = response.headers.get('content-type');
-        if (!isAudioMp3ContentType(content_type)) {
+      return send(request, 'synthesize', async (response) => {
+        if (!isAudioMp3ContentType(response.headers.get('content-type'))) {
           throw new TtsRequestError(
-            `Fish Audio 合成失败：响应类型不是 MP3 音频（当前：${content_type || '缺失'}）`,
+            'Fish Audio 合成失败：响应类型不是 MP3 音频',
             'missing_audio',
             response.status,
           );
@@ -442,9 +285,7 @@ export function createFishAudioAdapter(options?: { fetchImpl?: FetchLike }): Tts
           throw new TtsRequestError('Fish Audio 合成失败：返回的音频为空', 'missing_audio');
         }
         return new Blob([await blob.arrayBuffer()], { type: 'audio/mpeg' });
-      } finally {
-        response.close();
-      }
+      });
     },
   };
 }

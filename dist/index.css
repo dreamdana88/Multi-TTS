@@ -270,6 +270,13 @@
   width: auto;
 }
 
+.tavern-multi-tts-settings .mtts-secret-row {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-width: 0;
+}
+
 .tavern-multi-tts-settings .mtts-label {
   color: var(--mtts-muted);
   font-size: 12px;

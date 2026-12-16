@@ -43,8 +43,10 @@ describe('prompt injection', () => {
     expect(content).not.toContain('<VOICE_CHAR_RULE>');
     expect(content).not.toContain('${mapped_characters}');
     expect(content).toContain('(laughs)');
-    expect(content).toContain('char 必须与映射角色名完全一致，不要使用其他称呼。');
-    expect(content).toContain('禁止填<user>');
+    expect(content).toContain('char 必须与名单中的角色名完全一致');
+    expect(content).toContain('<user>');
+    expect(content).toContain('<say char="角色名">(laughs)你好呀！</say>');
+    expect(content).not.toContain('char=“');
     expect(content).not.toContain('emo="名称:数值"');
     expect(content).not.toContain('情绪规则：');
   });
@@ -65,10 +67,10 @@ describe('prompt injection', () => {
     expect(index_content).toContain('喜、怒、哀、惧、厌恶、低落、惊喜、平静');
     expect(index_content).toContain('emo="怒:0.35"');
     expect(index_content).toContain('哀:0.30,低落:0.15');
-    expect(index_content).toContain('禁止：八位数组、英文情绪名、零值占位、重复名称、无意义堆叠。');
+    expect(index_content).toContain('禁止：八位数组、英文情绪名、零值、重复名称或无意义堆叠。');
     expect(index_content).toContain('每句独立判断');
-    expect(index_content).toContain('禁止括号语气词');
-    expect(index_content).toContain('不要使用其他称呼');
+    expect(index_content).toContain('括号语气词');
+    expect(index_content).toContain('禁止用别名、称呼或 <user>');
     expect(index_content).not.toContain('(laughs), (chuckle)');
     expect(index_content).not.toContain('自定义 MiniMax 模板');
     expect(index_content).not.toContain('<VOICE_CHAR_RULE>');
@@ -110,10 +112,11 @@ describe('prompt injection', () => {
       fishAudioCharacterMappings: [{ characterName: '小鱼', fishAudioReferenceId: 'fish-model' }],
     });
     expect(fish_content).toContain('小鱼');
-    expect(fish_content).toContain('[laughing]');
-    expect(fish_content).toContain('如[happy]');
-    expect(fish_content).toContain('标签应放在它实际影响的发声位置附近');
-    expect(fish_content).toContain('禁止输出冗长句子');
+    expect(fish_content).toContain('[chuckle]');
+    expect(fish_content).toContain('[whispers softly]');
+    expect(fish_content).toContain('[voice drops, cold]');
+    expect(fish_content).toContain('尖括号标签（如 <whisper>、<emphasis>）');
+    expect(fish_content).toContain('禁止冗长句子');
     expect(fish_content).not.toContain('MiniMax custom');
     expect(fish_content).not.toContain('Index custom');
     expect(fish_content).not.toContain('emo="名称:数值"');

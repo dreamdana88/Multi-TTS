@@ -74,7 +74,7 @@ export type IndexTtsSynthesisRequest = {
   emotion?: IndexTtsEmotionMap;
 };
 
-export const FISH_AUDIO_MODELS = ['s2.1-pro-free', 's2.1-pro'] as const;
+export const FISH_AUDIO_MODELS = ['s3-pro-free', 's3-pro', 'drama-3'] as const;
 
 export type FishAudioModel = (typeof FISH_AUDIO_MODELS)[number];
 

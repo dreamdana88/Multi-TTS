@@ -356,7 +356,7 @@ describe('buildSynthesisRequest', () => {
     ).toMatchObject({
       engine: 'fish_audio',
       apiKey: 'fish-secret',
-      model: 's2.1-pro-free',
+      model: 's3-pro-free',
       referenceId: 'public-model',
     });
   });
@@ -477,7 +477,7 @@ describe('buildSynthesisRequest', () => {
       ...DEFAULT_EXTENSION_SETTINGS,
       ttsEngine: 'fish_audio' as const,
       fishAudioApiKey: 'fish-secret',
-      fishAudioModel: 's2.1-pro-free' as const,
+      fishAudioModel: 's3-pro-free' as const,
       fishAudioReferenceId: 'default-model',
       fishAudioSpeed: 1,
       fishAudioVolume: 0,
@@ -490,8 +490,8 @@ describe('buildSynthesisRequest', () => {
       engine: 'fish_audio',
       text: '[laughing]你好',
       fishAudio: {
-        origin: '/api/plugins/multi-tts-fish-bridge/speech',
-        model: 's2.1-pro-free',
+        origin: 'https://api.fish.audio/v1/tts',
+        model: 's3-pro-free',
         referenceId: 'mapped-model',
         speed: 1,
         volume: 0,
@@ -509,7 +509,7 @@ describe('buildSynthesisRequest', () => {
       ),
     ).toBe(base);
     for (const changed of [
-      { fishAudioModel: 's2.1-pro' as const },
+      { fishAudioModel: 's3-pro' as const },
       { fishAudioSpeed: 1.2 },
       { fishAudioVolume: -2 },
     ]) {

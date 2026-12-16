@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { clearDefaultAudioCache, getCachedAudio, setCachedAudio } from '../audio-cache';
 import { playAudioBlob } from '../audio-playback';
 import { TtsRequestError } from '../engines';
 import { DEFAULT_EXTENSION_SETTINGS } from '../extension-settings';
@@ -13,8 +14,7 @@ type SynthesisCall = {
   emotion?: Record<string, number>;
 };
 
-const { cache_store, synthesize, playback_stop, download_blob } = vi.hoisted(() => ({
-  cache_store: new Map<string, Blob>(),
+const { synthesize, playback_stop, download_blob } = vi.hoisted(() => ({
   synthesize: vi.fn<(request: SynthesisCall) => Promise<Blob>>(async () => new Blob(['audio'])),
   playback_stop: vi.fn(),
   download_blob: vi.fn(),
@@ -37,13 +37,8 @@ vi.mock('../audio-cache', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../audio-cache')>();
   return {
     ...actual,
-    getCachedAudio: vi.fn(async (key: string) => cache_store.get(key) ?? null),
-    setCachedAudio: vi.fn(async (key: string, blob: Blob) => {
-      cache_store.set(key, blob);
-    }),
-    clearDefaultAudioCache: vi.fn(async () => {
-      cache_store.clear();
-    }),
+    getCachedAudio: vi.fn(actual.getCachedAudio),
+    setCachedAudio: vi.fn(actual.setCachedAudio),
   };
 });
 
@@ -199,12 +194,291 @@ describe('createChatRuntime', () => {
     vi.useRealTimers();
     await Promise.resolve();
     await Promise.resolve();
-    cache_store.clear();
+    await clearDefaultAudioCache();
+    vi.mocked(getCachedAudio).mockClear();
+    vi.mocked(setCachedAudio).mockClear();
+    vi.restoreAllMocks();
     synthesize.mockReset();
     synthesize.mockImplementation(async () => new Blob(['audio']));
     playback_stop.mockClear();
     download_blob.mockClear();
     vi.mocked(playAudioBlob).mockClear();
+  });
+
+  function startPrefetch(
+    groups: string[][],
+    overrides: Partial<typeof DEFAULT_EXTENSION_SETTINGS> = {},
+  ) {
+    const chat: ChatState = {};
+    const state = createHost({}, chat);
+    Object.assign(state.settings, mappedSettings(), {
+      prefetchMode: 'auto_all',
+      maxConcurrency: 1,
+      ...overrides,
+    });
+    runtime = createChatRuntime(state.host);
+    runtime.start();
+    mountChat(
+      groups
+        .map((lines, i) => {
+          chat[i + 1] = { mes: lines.map((line) => `<say>${line}</say>`).join(''), swipe_id: 0 };
+          return messageHtml(i + 1, lines.join(''));
+        })
+        .join(''),
+    );
+    groups.forEach((_, i) => emit(state.listeners, 'message_received', i + 1));
+    return state;
+  }
+
+  function holdSynthesis() {
+    const pending: Array<(blob: Blob) => void> = [];
+    synthesize.mockImplementation(() => new Promise((resolve) => pending.push(resolve)));
+    return pending;
+  }
+
+  it.each(['chat_id_changed', 'stop', 'refreshDecorations'])(
+    'cancels one active and two queued lines on %s without dispatching the others',
+    async (action) => {
+      const pending = holdSynthesis();
+      const { listeners } = startPrefetch([['第一', '第二', '第三']]);
+      await vi.waitFor(() => expect(getCachedAudio).toHaveBeenCalledTimes(3));
+      expect(synthesize).toHaveBeenCalledTimes(1);
+      if (action === 'stop') runtime!.stop();
+      else if (action === 'refreshDecorations') runtime!.refreshDecorations();
+      else emit(listeners, action);
+      expect(synthesize.mock.calls[0][0].signal?.aborted).toBe(true);
+      pending[0](new Blob(['late']));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(synthesize).toHaveBeenCalledTimes(1);
+      expect(setCachedAudio).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['chat_id_changed', 'stop', 'refreshDecorations'])(
+    'clears both a pending DOM retry and a delayed render event on %s',
+    async (action) => {
+      vi.useFakeTimers();
+      const { host, settings, listeners } = createHost();
+      Object.assign(settings, mappedSettings(), { prefetchMode: 'auto_all' });
+      runtime = createChatRuntime(host);
+      runtime.start();
+      runtime.decorate(1);
+      emit(listeners, 'character_message_rendered', 1);
+      expect(vi.getTimerCount()).toBe(2);
+      if (action === 'stop') runtime.stop();
+      else if (action === 'refreshDecorations') runtime.refreshDecorations();
+      else emit(listeners, action);
+      expect(vi.getTimerCount()).toBe(0);
+      mountChat(messageHtml(1, '你好'));
+      await flushTimers();
+      expect(segmentKeys()).toEqual([]);
+      expect(synthesize).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['message_updated', 'message_swiped'])(
+    'cancels just the affected message on %s',
+    async (event) => {
+      const pending = holdSynthesis();
+      const { listeners, chat } = startPrefetch([['旧一', '旧二'], ['保留']]);
+      await vi.waitFor(() => expect(getCachedAudio).toHaveBeenCalledTimes(3));
+      expect(synthesize.mock.calls[0][0].text).toBe('旧一');
+      applySwipe(chat, 1, event === 'message_swiped' ? 1 : 0, '无台词', '无台词');
+      emit(listeners, event, 1);
+      expect(synthesize.mock.calls[0][0].signal?.aborted).toBe(true);
+      pending[0](new Blob(['late']));
+      await vi.waitFor(() => expect(synthesize).toHaveBeenCalledTimes(2));
+      expect(synthesize.mock.calls[1][0].text).toBe('保留');
+      expect(synthesize.mock.calls[1][0].signal?.aborted).toBe(false);
+      pending[1](new Blob(['ok']));
+      await vi.waitFor(() => expect(setCachedAudio).toHaveBeenCalledTimes(1));
+    },
+  );
+
+  it.each([
+    ['minimax', 2, 2],
+    ['fish_audio', 3, 3],
+    ['index_tts', 3, 1],
+    ['local_gsvi', 3, 1],
+  ] as const)('limits %s across two messages', async (ttsEngine, maxConcurrency, expected) => {
+    let active = 0;
+    let peak = 0;
+    synthesize.mockImplementation(async () => {
+      peak = Math.max(peak, ++active);
+      await new Promise((resolve) => setTimeout(resolve, 12));
+      active--;
+      return new Blob(['test']);
+    });
+    startPrefetch(
+      [
+        ['甲一', '甲二', '甲三'],
+        ['乙一', '乙二', '乙三'],
+      ],
+      {
+        ttsEngine,
+        maxConcurrency,
+        indexTtsVoiceId: 'voice',
+        localGsviBaseUrl: 'http://127.0.0.1:9000',
+        localGsviModel: 'model',
+        localGsviEmotion: 'neutral',
+        fishAudioApiKey: 'mock',
+        fishAudioReferenceId: 'voice',
+      },
+    );
+    await vi.waitFor(() => expect(setCachedAudio).toHaveBeenCalledTimes(6));
+    expect(peak).toBe(expected);
+    expect(synthesize.mock.calls.map(([request]) => request.text)).toEqual([
+      '甲一',
+      '甲二',
+      '甲三',
+      '乙一',
+      '乙二',
+      '乙三',
+    ]);
+  });
+
+  it('reuses the active prefetch for playback and download, then honors an actual cache clear', async () => {
+    const pending = holdSynthesis();
+    startPrefetch([['同句']]);
+    await vi.waitFor(() => expect(synthesize).toHaveBeenCalledTimes(1));
+    const segment = document.querySelector<HTMLElement>(`.${SEGMENT_CLASS}`)!;
+    const download = segment.querySelector<HTMLButtonElement>('[aria-label="下载这句语音"]')!;
+    segment.click();
+    download.click();
+    await vi.waitFor(() => expect(getCachedAudio).toHaveBeenCalledTimes(3));
+    expect(synthesize.mock.calls[0][0].signal?.aborted).toBe(false);
+    const blob = new Blob(['mp3'], { type: 'audio/mpeg' });
+    pending[0](blob);
+    await vi.waitFor(() =>
+      expect(download_blob).toHaveBeenCalledWith(blob, 'tavern_multi_tts_1_0.mp3'),
+    );
+    expect(vi.mocked(playAudioBlob).mock.calls[0][0]).toBe(blob);
+    expect(synthesize).toHaveBeenCalledTimes(1);
+    await clearDefaultAudioCache();
+    download.click();
+    await vi.waitFor(() => expect(synthesize).toHaveBeenCalledTimes(2));
+    pending[1](blob);
+    await vi.waitFor(() => expect(download_blob).toHaveBeenCalledTimes(2));
+  });
+
+  it('uses the selected Local-GSVI WAV response on the download control', async () => {
+    const wav = new Blob(['wav'], { type: 'audio/x-wav' });
+    synthesize.mockResolvedValueOnce(wav);
+    startPrefetch([['本地']], {
+      ttsEngine: 'local_gsvi',
+      localGsviBaseUrl: 'http://127.0.0.1:9000',
+      localGsviModel: 'model',
+      localGsviEmotion: 'neutral',
+      localGsviFormat: 'wav',
+      prefetchMode: 'manual',
+    });
+    await vi.waitFor(() => expect(segmentKeys()).toHaveLength(1));
+    document.querySelector<HTMLButtonElement>('[aria-label="下载这句语音"]')!.click();
+    await vi.waitFor(() =>
+      expect(download_blob).toHaveBeenCalledWith(wav, 'tavern_multi_tts_1_0.wav'),
+    );
+    expect(synthesize.mock.calls[0][0]).toMatchObject({ engine: 'local_gsvi', format: 'wav' });
+  });
+
+  it('promotes the fifth line before other queued prefetch without resending it', async () => {
+    const pending = holdSynthesis();
+    startPrefetch([['一', '二', '三', '四', '五']]);
+    await vi.waitFor(() => expect(getCachedAudio).toHaveBeenCalledTimes(5));
+    document.querySelectorAll<HTMLElement>('.tavern-multi-tts-indicator')[4].click();
+    await vi.waitFor(() => expect(getCachedAudio).toHaveBeenCalledTimes(6));
+    for (let i = 0; i < 5; i++) {
+      await vi.waitFor(() => expect(pending).toHaveLength(i + 1));
+      pending[i](new Blob(['ok']));
+    }
+    await vi.waitFor(() => expect(setCachedAudio).toHaveBeenCalledTimes(5));
+    expect(synthesize.mock.calls.map(([request]) => request.text)).toEqual([
+      '一',
+      '五',
+      '二',
+      '三',
+      '四',
+    ]);
+  });
+
+  it('only replaces the previous regeneration, never its ordinary prefetch', async () => {
+    const pending = holdSynthesis();
+    startPrefetch([['重做']], { maxConcurrency: 3 });
+    await vi.waitFor(() => expect(synthesize).toHaveBeenCalledTimes(1));
+    const button = document.querySelector<HTMLButtonElement>('[aria-label="重新生成这句语音"]')!;
+    button.click();
+    await vi.waitFor(() => expect(synthesize).toHaveBeenCalledTimes(2));
+    button.click();
+    await vi.waitFor(() => expect(synthesize).toHaveBeenCalledTimes(3));
+    expect(getCachedAudio).toHaveBeenCalledTimes(1);
+    expect(synthesize.mock.calls.map(([request]) => request.signal?.aborted)).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    pending[0](new Blob(['normal']));
+    pending[1](new Blob(['cancelled']));
+    pending[2](new Blob(['regen']));
+    await vi.waitFor(() => expect(setCachedAudio).toHaveBeenCalledTimes(2));
+  });
+
+  it('keeps a completed regeneration when the older ordinary request returns later', async () => {
+    const pending = holdSynthesis();
+    startPrefetch([['重做']], { maxConcurrency: 2 });
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    const segment = document.querySelector<HTMLElement>(`.${SEGMENT_CLASS}`)!;
+    segment.click();
+    await vi.waitFor(() => expect(getCachedAudio).toHaveBeenCalledTimes(2));
+    segment.querySelector<HTMLButtonElement>('[aria-label="重新生成这句语音"]')!.click();
+    await vi.waitFor(() => expect(pending).toHaveLength(2));
+    const updated = new Blob(['regenerated'], { type: 'audio/mpeg' });
+    pending[1](updated);
+    await vi.waitFor(() => expect(setCachedAudio).toHaveBeenCalledTimes(1));
+    const ordinary = new Blob(['ordinary']);
+    pending[0](ordinary);
+    await vi.waitFor(() => expect(playAudioBlob).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(playAudioBlob).mock.calls[0][0]).toBe(ordinary);
+    segment.querySelector<HTMLButtonElement>('[aria-label="下载这句语音"]')!.click();
+    await vi.waitFor(() => expect(download_blob).toHaveBeenCalledTimes(1));
+    expect(download_blob.mock.calls[0][0]).toBe(updated);
+    expect(setCachedAudio).toHaveBeenCalledTimes(1);
+  });
+
+  it('still returns a playable blob on cache write failure and warns without sensitive details', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.mocked(setCachedAudio).mockRejectedValueOnce(new Error('private details'));
+    const blob = new Blob(['playable']);
+    synthesize.mockResolvedValueOnce(blob);
+    startPrefetch([['缓存']], { prefetchMode: 'manual' });
+    await vi.waitFor(() => expect(segmentKeys()).toHaveLength(1));
+    document.querySelector<HTMLElement>('.tavern-multi-tts-indicator')!.click();
+    await vi.waitFor(() => expect(playAudioBlob).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(playAudioBlob).mock.calls[0][0]).toBe(blob);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('缓存'));
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('private details');
+    expect(document.querySelector('.is-error')).toBeNull();
+  });
+
+  it('shows configuration and adapter errors but never unknown exception details', async () => {
+    const { settings } = startPrefetch([['重试']], { prefetchMode: 'manual', apiKey: '' });
+    await vi.waitFor(() => expect(segmentKeys()).toHaveLength(1));
+    const icon = document.querySelector<HTMLElement>('.tavern-multi-tts-indicator')!;
+    icon.click();
+    await vi.waitFor(() => expect(icon.title).toContain('必填配置'));
+    expect(synthesize).not.toHaveBeenCalled();
+    settings.apiKey = 'mock';
+    synthesize
+      .mockRejectedValueOnce(new Error('private stack'))
+      .mockRejectedValueOnce(
+        new TtsRequestError('Fish Audio 请求失败：余额或套餐不可用', 'http', 402),
+      );
+    icon.click();
+    await vi.waitFor(() => expect(icon.title).toContain('检查服务连接'));
+    expect(icon.title).not.toContain('private');
+    icon.click();
+    await vi.waitFor(() => expect(icon.title).toContain('余额或套餐不可用'));
+    icon.click();
+    await vi.waitFor(() => expect(playAudioBlob).toHaveBeenCalledTimes(1));
+    expect(icon.title).not.toContain('套餐');
   });
 
   it('decorates an assistant message once and cleans listeners on stop', async () => {
@@ -383,7 +657,7 @@ describe('createChatRuntime', () => {
     await vi.waitFor(() => expect(synthesize).toHaveBeenCalledTimes(1));
 
     document.querySelector<HTMLElement>(`.${SEGMENT_CLASS}`)?.click();
-    await flushTimers();
+    await vi.waitFor(() => expect(playAudioBlob).toHaveBeenCalledTimes(1));
     expect(playback_stop).not.toHaveBeenCalled();
 
     applySwipe(chat, 1, 1, '<say char="爱丽丝">第二句</say>', '第二句');
@@ -401,7 +675,7 @@ describe('createChatRuntime', () => {
     expect(document.querySelector(`.${SEGMENT_CLASS}`)?.textContent).toContain('第一句');
 
     document.querySelector<HTMLElement>(`.${SEGMENT_CLASS}`)?.click();
-    await flushTimers();
+    await vi.waitFor(() => expect(playAudioBlob).toHaveBeenCalledTimes(2));
     expect(synthesize).toHaveBeenCalledTimes(1);
   });
 
@@ -473,7 +747,7 @@ describe('createChatRuntime', () => {
     await flushTimers();
 
     document.querySelector<HTMLElement>(`.mes[mesid="2"] .${SEGMENT_CLASS}`)?.click();
-    await flushTimers();
+    await vi.waitFor(() => expect(playAudioBlob).toHaveBeenCalledTimes(1));
     expect(synthesize).toHaveBeenCalledTimes(1);
   });
 
@@ -487,7 +761,7 @@ describe('createChatRuntime', () => {
     expect(document.querySelector(`.${SEGMENT_CLASS}`)).not.toBeNull();
 
     document.querySelector<HTMLElement>(`.${SEGMENT_CLASS}`)?.click();
-    await flushTimers();
+    await vi.waitFor(() => expect(playAudioBlob).toHaveBeenCalledTimes(1));
     const synthesize_calls = synthesize.mock.calls.length;
     settings.enabled = false;
     runtime.syncFromSettings();
@@ -595,7 +869,7 @@ describe('createChatRuntime', () => {
     runtime.start();
 
     document.querySelector<HTMLElement>(`.${SEGMENT_CLASS}`)?.click();
-    await flushTimers();
+    await vi.waitFor(() => expect(synthesize).toHaveBeenCalledTimes(1));
     expect(vi.mocked(playAudioBlob)).not.toHaveBeenCalled();
 
     settings.enabled = false;
@@ -631,7 +905,7 @@ describe('createChatRuntime', () => {
     runtime.start();
 
     document.querySelector<HTMLElement>(`.${SEGMENT_CLASS}`)?.click();
-    await flushTimers();
+    await vi.waitFor(() => expect(synthesize).toHaveBeenCalledTimes(1));
 
     applySwipe(chat, 1, 1, '<say char="爱丽丝">第二句</say>', '第二句');
     emit(listeners, 'message_swiped', 1);
@@ -639,7 +913,7 @@ describe('createChatRuntime', () => {
     expect(vi.mocked(playAudioBlob)).not.toHaveBeenCalled();
 
     document.querySelector<HTMLElement>(`.${SEGMENT_CLASS}`)?.click();
-    await flushTimers();
+    await vi.waitFor(() => expect(synthesize).toHaveBeenCalledTimes(2));
     emit(listeners, 'chat_id_changed');
     await flushTimers();
     expect(vi.mocked(playAudioBlob)).not.toHaveBeenCalled();
@@ -693,7 +967,7 @@ describe('createChatRuntime', () => {
     runtime = createChatRuntime(host);
     runtime.start();
     document.querySelector<HTMLElement>(`.${SEGMENT_CLASS}`)?.click();
-    await flushTimers();
+    await vi.waitFor(() => expect(playAudioBlob).toHaveBeenCalledTimes(1));
     expect(playback_stop).not.toHaveBeenCalled();
 
     applySwipe(chat, 1, 1, '只有旁白', '只有旁白');
@@ -727,7 +1001,7 @@ describe('createChatRuntime', () => {
     runtime = createChatRuntime(host);
     runtime.start();
     document.querySelector<HTMLElement>(`.${SEGMENT_CLASS}`)?.click();
-    await flushTimers();
+    await vi.waitFor(() => expect(playAudioBlob).toHaveBeenCalledTimes(1));
 
     chat[1] = {
       ...chat[1],
@@ -747,7 +1021,7 @@ describe('createChatRuntime', () => {
     expect(document.querySelector(`.${SEGMENT_CLASS}`)?.textContent).toContain('第二句');
   });
 
-  it('keeps IndexTTS A/B blobs bound to their own play and download controls when they finish out of order', async () => {
+  it('keeps IndexTTS A/B blobs bound to their own play and download controls while serving them serially', async () => {
     vi.useFakeTimers();
     const blob_a = new Blob(['audio-A'], { type: 'audio/wav' });
     const blob_b = new Blob(['audio-B'], { type: 'audio/wav' });
@@ -777,22 +1051,23 @@ describe('createChatRuntime', () => {
     expect(bob?.dataset.tavernMultiTtsKey).toBe(buildSegmentPlaybackKey(1, 0, 1));
 
     alice?.click();
+    await vi.waitFor(() => expect(pending.has('alice-voice')).toBe(true));
     bob?.click();
-    await flushTimers();
-    expect(pending.has('alice-voice')).toBe(true);
-    expect(pending.has('bob-voice')).toBe(true);
-
-    pending.get('bob-voice')?.(blob_b);
-    await flushTimers();
+    await vi.waitFor(() => expect(getCachedAudio).toHaveBeenCalledTimes(2));
+    expect(pending.has('bob-voice')).toBe(false);
     pending.get('alice-voice')?.(blob_a);
-    await flushTimers();
-
-    expect(vi.mocked(playAudioBlob).mock.calls.map((call) => call[0])).toEqual([blob_b, blob_a]);
+    await vi.waitFor(() => expect(pending.has('bob-voice')).toBe(true));
+    pending.get('bob-voice')?.(blob_b);
+    await vi.waitFor(() =>
+      expect(vi.mocked(playAudioBlob).mock.calls.map((call) => call[0])).toEqual([blob_a, blob_b]),
+    );
 
     alice?.querySelector<HTMLElement>('.tavern-multi-tts-action')?.click();
     bob?.querySelector<HTMLElement>('.tavern-multi-tts-action')?.click();
     await flushTimers();
-    expect(download_blob.mock.calls.map((call) => call[0])).toEqual([blob_a, blob_b]);
+    await vi.waitFor(() => expect(download_blob).toHaveBeenCalledTimes(2));
+    expect(download_blob).toHaveBeenCalledWith(blob_a, 'tavern_multi_tts_1_0.wav');
+    expect(download_blob).toHaveBeenCalledWith(blob_b, 'tavern_multi_tts_1_1.wav');
   });
 
   it('keeps IndexTTS segment emotions bound through prefetch, play, and download', async () => {
@@ -829,10 +1104,10 @@ describe('createChatRuntime', () => {
 
     const nodes = Array.from(document.querySelectorAll<HTMLElement>(`.${SEGMENT_CLASS}`));
     nodes[1]?.click();
-    await flushTimers();
+    await vi.waitFor(() => expect(playAudioBlob).toHaveBeenCalledTimes(1));
     expect(vi.mocked(playAudioBlob).mock.calls.at(-1)?.[0]).toBe(blob_angry);
     nodes[1]?.querySelector<HTMLElement>('.tavern-multi-tts-action')?.click();
-    await flushTimers();
+    await vi.waitFor(() => expect(download_blob).toHaveBeenCalledTimes(1));
     expect(download_blob.mock.calls.at(-1)?.[0]).toBe(blob_angry);
   });
 
@@ -860,7 +1135,7 @@ describe('createChatRuntime', () => {
     const first_key = document.querySelector<HTMLElement>(`.${SEGMENT_CLASS}`)?.dataset
       .tavernMultiTtsKey;
     document.querySelector<HTMLElement>(`.${SEGMENT_CLASS}`)?.click();
-    await flushTimers();
+    await vi.waitFor(() => expect(synthesize).toHaveBeenCalledTimes(1));
 
     applySwipe(chat, 1, 1, '<say char="爱丽丝">第二句</say>', '第二句');
     emit(listeners, 'message_swiped', 1);
@@ -893,7 +1168,7 @@ describe('createChatRuntime', () => {
     runtime.start();
 
     document.querySelector<HTMLElement>(`.${SEGMENT_CLASS}`)?.click();
-    await flushTimers();
+    await vi.waitFor(() => expect(synthesize).toHaveBeenCalledTimes(1));
     settings.enabled = false;
     runtime.refreshDecorations();
     finish?.(new Blob(['late-index-tts'], { type: 'audio/wav' }));

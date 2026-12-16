@@ -119,12 +119,96 @@ describe('parseExtensionSettings', () => {
       ' <say char=“角色名”>“(laughs)你好呀！” </say>',
       '</VOICE_RULE>',
     ].join('\n');
+    const previous_default = [
+      '<VOICE_RULE>',
+      '请仅对角色：${mapped_characters} 的“直接台词”添加 <say char="角色名">...</say> 标签。',
+      '角色映射名单：${mapped_characters}',
+      'char 必须与映射角色名完全一致，不要使用其他称呼。',
+      '<say char="角色名">禁止填<user>。',
+      '不要给旁白、动作描写、心理活动、双语的中文翻译内容加 <say> 标签。',
+      '可在 <say> </say> 之间自然加入语气词标签，但不要滥用。',
+      '仅可使用以下语气词标签：',
+      '(laughs), (chuckle), (coughs), (clear-throat), (groans), (breath), (pant), (inhale), (exhale), (gasps), (sniffs), (sighs), (snorts), (burps), (lip-smacking), (humming), (hissing), (emm), (sneezes)',
+      '除上述外，禁止输出其它括号语气词（如 (softly)、(gently)）。',
+      '不要输出空的 <say></say>，不要嵌套 <say> 标签。',
+      '示例:',
+      ' <say char=“角色名”>“(laughs)你好呀！” </say>',
+      '</VOICE_RULE>',
+    ].join('\n');
+    const previous_index = [
+      '<VOICE_RULE>',
+      '总则：',
+      '请仅对角色：${mapped_characters} 的“直接台词”添加 <say char="角色名">...</say> 标签。',
+      '角色映射名单：${mapped_characters}',
+      'char 必须与映射角色名完全一致，不要使用其他称呼。',
+      '<say char="角色名">禁止填<user>。',
+      '不要给旁白、动作描写、心理活动、双语的中文翻译内容加 <say> 标签。',
+      '不要输出空的 <say></say>，不要嵌套 <say> 标签。',
+      '禁止括号语气词（如 (laughs)、(sighs)、(softly)）。',
+      '',
+      '情绪规则：',
+      '当对话内容有明显情绪变化时应为角色添加情绪向量 emo="名称:数值"。',
+      '合法情绪向量仅限：喜、怒、哀、惧、厌恶、低落、惊喜、平静。',
+      '每句独立判断；不要沿用上一句，也不要给日常句补“平静”',
+      '日常、闲聊、平静叙述省略 emo，只写：<say char="角色名">台词</say>',
+      '允许使用1 至 3 项不同情绪；优先用一项，确有复合情绪时最多三项。多项用半角逗号分隔。char 与 emo 属性顺序不限。',
+      '每个数值必须是大于 0、不超过 1.0 的有限数字。轻微 0.10–0.35，明显 0.35–0.60，0.80 以上只用于重大爆发，数值使用尽量克制不要滥用。',
+      '禁止：八位数组、英文情绪名、零值占位、重复名称、无意义堆叠。',
+      '示例:',
+      '<say char="角色名">今天要去哪里？</say>',
+      '<say char="角色名" emo="怒:0.35">别骗我。</say>',
+      '<say char="角色名" emo="哀:0.30,低落:0.15">我不想再等了。</say>',
+      '</VOICE_RULE>',
+    ].join('\n');
+    const previous_fish = [
+      '<VOICE_RULE>',
+      '请仅对角色：${mapped_characters} 的直接台词添加 <say char="角色名">...</say> 标签。',
+      '角色映射名单：${mapped_characters}',
+      'char 必须与映射角色名完全一致，不要使用其他称呼。',
+      '<say char="角色名">禁止填<user>。',
+      '不要给旁白、动作描写、心理活动、双语的中文翻译内容加 <say> 标签。',
+      '不要输出空的 <say></say>，不要嵌套 <say> 标签。',
+      '',
+      '支持方括号标签进行自然语言情绪语气提示，如[happy]。',
+      '日常、平静、普通闲聊不要添加提示标签。',
+      '只有出现明确语气、情绪或声音表现需求时，才在台词中使用英文方括号提示。',
+      '每句通常不超过 1 项，确有必要最多 2 项。',
+      '标签必须短小、自然、符合上下文，不要堆叠或使用互相冲突的标签。',
+      '标签应放在它实际影响的发声位置附近。',
+      '',
+      '可用写法示例：',
+      '<say char="角色名">今天要去哪里？</say>',
+      '<say char="角色名">[laughing]你居然真的来了。</say>',
+      '<say char="角色名">我只是有点累。[sigh]</say>',
+      '<say char="角色名">[whispers softly]小声一点，别让他们听见。</say>',
+      '<say char="角色名">[inhale]好，我准备好了。</say>',
+      '',
+      '常见提示包括：',
+      '[laugh]、[laughing]、[chuckle]、[sigh]、[gasp]、',
+      '[pause]、[inhale]、[exhale]、[whisper]、',
+      '[angry]、[excited]、[sad]、[surprised]',
+      '',
+      '方括号内容属于自然语言描述，并非固定标签表；但禁止输出冗长句子、中文括号提示、圆括号语气词。',
+      '</VOICE_RULE>',
+    ].join('\n');
     expect(parseExtensionSettings({ injectTemplate: legacy }).injectTemplate).toBe(
       DEFAULT_INJECT_TEMPLATE,
     );
+    expect(parseExtensionSettings({ injectTemplate: previous_default }).injectTemplate).toBe(
+      DEFAULT_INJECT_TEMPLATE,
+    );
+    expect(
+      parseExtensionSettings({ indexTtsInjectTemplate: previous_index }).indexTtsInjectTemplate,
+    ).toBe(DEFAULT_EXTENSION_SETTINGS.indexTtsInjectTemplate);
+    expect(
+      parseExtensionSettings({ fishAudioInjectTemplate: previous_fish }).fishAudioInjectTemplate,
+    ).toBe(DEFAULT_FISH_AUDIO_INJECT_TEMPLATE);
     expect(parseExtensionSettings({ injectTemplate: '自定义模板' }).injectTemplate).toBe(
       '自定义模板',
     );
+    expect(
+      parseExtensionSettings({ fishAudioInjectTemplate: 'Fish 自定义' }).fishAudioInjectTemplate,
+    ).toBe('Fish 自定义');
     const missing_index = parseExtensionSettings({ injectTemplate: '自定义模板' });
     expect(missing_index.indexTtsInjectTemplate).toBe(
       DEFAULT_EXTENSION_SETTINGS.indexTtsInjectTemplate,
@@ -135,6 +219,19 @@ describe('parseExtensionSettings', () => {
     expect(parseExtensionSettings({ indexTtsInjectTemplate: 'Index 自定义' }).injectTemplate).toBe(
       DEFAULT_INJECT_TEMPLATE,
     );
+  });
+
+  it.each([
+    ['s2.1-pro-free', 's3-pro-free'],
+    ['s2.1-pro', 's3-pro'],
+    ['s3-pro-free', 's3-pro-free'],
+    ['s3-pro', 's3-pro'],
+    ['drama-3', 'drama-3'],
+    ['unknown', 's3-pro-free'],
+    [['s3-pro'], 's3-pro-free'],
+  ])('migrates Fish Audio model %j to %s', (fishAudioModel, expected) => {
+    expect(DEFAULT_EXTENSION_SETTINGS.fishAudioModel).toBe('s3-pro-free');
+    expect(parseExtensionSettings({ fishAudioModel }).fishAudioModel).toBe(expected);
   });
 
   it('parses Fish Audio settings independently with OpenAPI speed validation', () => {
@@ -156,13 +253,17 @@ describe('parseExtensionSettings', () => {
       ],
     });
     expect(parsed.schemaVersion).toBe(3);
-    expect(parsed.fishAudioModel).toBe('s2.1-pro');
+    expect(parsed.fishAudioModel).toBe('s3-pro');
+    expect(parsed.fishAudioApiKey).toBe('fish-secret');
+    expect(parsed.fishAudioReferenceId).toBe('public-model');
     expect(parsed.fishAudioSpeed).toBe(2);
     expect(parsed.fishAudioVolume).toBe(-18);
     expect(parsed.fishAudioCharacterMappings).toEqual([
       { characterName: '爱丽丝', fishAudioReferenceId: 'mapped-model' },
     ]);
-    expect(parsed.fishAudioCharacterMappingPresets[0]?.name).toBe('Fish 角色组');
+    expect(parsed.fishAudioCharacterMappingPresets).toEqual([
+      { name: 'Fish 角色组', mappings: parsed.fishAudioCharacterMappings },
+    ]);
     expect(parsed.fishAudioInjectTemplate).toBe(DEFAULT_FISH_AUDIO_INJECT_TEMPLATE);
     expect(parseExtensionSettings({ fishAudioModel: 's1' }).fishAudioModel).toBe(
       DEFAULT_EXTENSION_SETTINGS.fishAudioModel,

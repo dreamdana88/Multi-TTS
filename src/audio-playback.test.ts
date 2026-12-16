@@ -87,6 +87,7 @@ describe('audio playback and download', () => {
 
   it('sanitizes download file names and uses the new prefix', () => {
     expect(buildAudioFilename(3, 1)).toBe('tavern_multi_tts_3_1.mp3');
+    expect(buildAudioFilename(3, 1, 'wav')).toBe('tavern_multi_tts_3_1.wav');
     expect(sanitizeDownloadFilename('a/b:c?.wav')).toBe('a_b_c_.wav');
     expect(sanitizeDownloadFilename('   ')).toBe('audio.mp3');
   });

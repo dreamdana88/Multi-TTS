@@ -50,6 +50,8 @@ type SaveStatus = 'saving' | 'saved' | 'error';
 type EngineConnection = { kind: ConnectionKind; detail: string };
 
 const draft = reactive<ExtensionSettings>(parseExtensionSettings(props.settings));
+const visible = reactive({ apiKey: false, fishAudioApiKey: false, localGsviAuthToken: false });
+const fish_model_names = { 's3-pro-free': 'S3 Pro Free', 's3-pro': 'S3 Pro', 'drama-3': 'Drama 3' };
 const notice = ref('');
 const notice_is_error = ref(false);
 const busy = ref(false);
@@ -154,18 +156,6 @@ const engine_name = computed(() => {
 const connection = computed(() => connection_by_engine[draft.ttsEngine]);
 const connection_text = computed(() => {
   const item = connection.value;
-  if (is_fish_audio.value) {
-    if (item.kind === 'connecting') {
-      return 'Fish Bridge：连接中';
-    }
-    if (item.kind === 'online') {
-      return item.detail ? `Fish Bridge：已连接 · ${item.detail}` : 'Fish Bridge：已连接';
-    }
-    if (item.kind === 'offline') {
-      return item.detail || 'Fish Bridge：不可用';
-    }
-    return 'Fish Bridge：尚未检查';
-  }
   if (item.kind === 'connecting') {
     return '正在连接';
   }
@@ -219,6 +209,7 @@ function setConnection(kind: ConnectionKind, detail = '') {
 }
 
 function selectEngine(engine: TtsEngineId) {
+  visible.apiKey = visible.fishAudioApiKey = visible.localGsviAuthToken = false;
   draft.ttsEngine = engine;
 }
 
@@ -803,15 +794,27 @@ void refreshCache().catch((error) => fail(error, '读取缓存失败'));
             <h3 id="mtts-service-title" class="mtts-section-title">语音服务</h3>
 
             <template v-if="is_minimax">
-              <label class="mtts-field">
-                <span class="mtts-label">API Key</span>
-                <input
-                  v-model="draft.apiKey"
-                  class="text_pole"
-                  type="password"
-                  autocomplete="off"
-                />
-              </label>
+              <div class="mtts-field">
+                <label for="mtts-minimax-secret" class="mtts-label">API Key</label>
+                <div class="mtts-secret-row">
+                  <input
+                    id="mtts-minimax-secret"
+                    v-model="draft.apiKey"
+                    class="text_pole"
+                    :type="visible.apiKey ? 'text' : 'password'"
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                  <button
+                    type="button"
+                    class="mtts-btn mtts-btn-secondary"
+                    :aria-label="visible.apiKey ? '隐藏API Key' : '显示API Key'"
+                    @click="visible.apiKey = !visible.apiKey"
+                  >
+                    {{ visible.apiKey ? '隐藏' : '显示' }}
+                  </button>
+                </div>
+              </div>
               <div class="mtts-grid">
                 <label class="mtts-field">
                   <span class="mtts-label">Group ID</span>
@@ -967,20 +970,32 @@ void refreshCache().catch((error) => fail(error, '读取缓存失败'));
             </template>
 
             <template v-else-if="is_fish_audio">
-              <label class="mtts-field">
-                <span class="mtts-label">API Key</span>
-                <input
-                  v-model="draft.fishAudioApiKey"
-                  class="text_pole"
-                  type="password"
-                  autocomplete="off"
-                />
-              </label>
+              <div class="mtts-field">
+                <label for="mtts-fish-audio-secret" class="mtts-label">API Key</label>
+                <div class="mtts-secret-row">
+                  <input
+                    id="mtts-fish-audio-secret"
+                    v-model="draft.fishAudioApiKey"
+                    class="text_pole"
+                    :type="visible.fishAudioApiKey ? 'text' : 'password'"
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                  <button
+                    type="button"
+                    class="mtts-btn mtts-btn-secondary"
+                    :aria-label="visible.fishAudioApiKey ? '隐藏API Key' : '显示API Key'"
+                    @click="visible.fishAudioApiKey = !visible.fishAudioApiKey"
+                  >
+                    {{ visible.fishAudioApiKey ? '隐藏' : '显示' }}
+                  </button>
+                </div>
+              </div>
               <label class="mtts-field">
                 <span class="mtts-label">模型档位</span>
                 <select v-model="draft.fishAudioModel" class="text_pole">
                   <option v-for="model in FISH_AUDIO_MODELS" :key="model" :value="model">
-                    {{ model === 's2.1-pro-free' ? 'S2.1 Pro Free' : 'S2.1 Pro' }}
+                    {{ fish_model_names[model] }}
                   </option>
                 </select>
               </label>
@@ -1523,15 +1538,27 @@ void refreshCache().catch((error) => fail(error, '读取缓存失败'));
                   <span class="mtts-label">语速 {{ draft.speed.toFixed(2) }}</span>
                   <input v-model.number="draft.speed" type="range" min="0.5" max="2" step="0.05" />
                 </label>
-                <label class="mtts-field">
-                  <span class="mtts-label">鉴权 Token</span>
-                  <input
-                    v-model="draft.localGsviAuthToken"
-                    class="text_pole"
-                    type="password"
-                    autocomplete="off"
-                  />
-                </label>
+                <div class="mtts-field">
+                  <label for="mtts-gsvi-secret" class="mtts-label">鉴权 Token</label>
+                  <div class="mtts-secret-row">
+                    <input
+                      id="mtts-gsvi-secret"
+                      v-model="draft.localGsviAuthToken"
+                      class="text_pole"
+                      :type="visible.localGsviAuthToken ? 'text' : 'password'"
+                      autocomplete="off"
+                      spellcheck="false"
+                    />
+                    <button
+                      type="button"
+                      class="mtts-btn mtts-btn-secondary"
+                      :aria-label="visible.localGsviAuthToken ? '隐藏鉴权 Token' : '显示鉴权 Token'"
+                      @click="visible.localGsviAuthToken = !visible.localGsviAuthToken"
+                    >
+                      {{ visible.localGsviAuthToken ? '隐藏' : '显示' }}
+                    </button>
+                  </div>
+                </div>
                 <div class="mtts-grid">
                   <label class="mtts-field">
                     <span class="mtts-label">文本语言</span>

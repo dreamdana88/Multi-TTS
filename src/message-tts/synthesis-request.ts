@@ -1,5 +1,5 @@
 import { normalizeCacheOrigin, type AudioCacheKeyInput } from '../audio-cache';
-import { FISH_AUDIO_BRIDGE_SPEECH_ENDPOINT, INDEX_TTS_MODEL } from '../engines';
+import { FISH_AUDIO_SPEECH_ENDPOINT, INDEX_TTS_MODEL } from '../engines';
 import type { ExtensionSettings } from '../extension-settings';
 import type {
   FishAudioSynthesisRequest,
@@ -351,7 +351,7 @@ export function buildAudioCacheKeyInput(
       text,
       engine: 'fish_audio',
       fishAudio: {
-        origin: FISH_AUDIO_BRIDGE_SPEECH_ENDPOINT,
+        origin: FISH_AUDIO_SPEECH_ENDPOINT,
         model: settings.fishAudioModel,
         referenceId: voice.fishAudioReferenceId ?? '',
         speed: settings.fishAudioSpeed,

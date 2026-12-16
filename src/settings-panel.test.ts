@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, nextTick } from 'vue';
 import { DEFAULT_EXTENSION_SETTINGS } from './extension-settings';
 import SettingsPanel from './settings-panel.vue';
@@ -115,14 +115,46 @@ describe('settings panel UI', () => {
     app = mountPanel({ ...DEFAULT_EXTENSION_SETTINGS, ttsEngine: 'fish_audio' });
     const text = document.body.textContent ?? '';
     expect(text).toContain('Fish Audio');
-    expect(text).toContain('Fish Bridge：尚未检查');
+    expect(text).toContain('尚未检查');
+    expect(text).not.toContain('Fish Bridge');
     expect(text).toContain('可从 Fish Audio 音色页面复制模型 ID');
-    expect(text).toContain('S2.1 Pro Free');
+    const models = document.querySelector<HTMLOptionElement>(
+      'option[value="s3-pro-free"]',
+    )!.parentElement!;
+    expect(Array.from(models.children, (node) => node.textContent?.trim())).toEqual([
+      'S3 Pro Free',
+      'S3 Pro',
+      'Drama 3',
+    ]);
+    expect((models as HTMLSelectElement).value).toBe('s3-pro-free');
     expect(text).toContain('音量 0.00 dB');
     const textarea = document.querySelector<HTMLTextAreaElement>('.mtts-inject-template');
-    expect(textarea?.value).toContain('[laughing]');
+    expect(textarea?.value).toContain('[whispers softly]');
+    expect(textarea?.value).toContain('[voice drops, cold]');
     expect(textarea?.value).not.toContain('(laughs), (chuckle)');
   });
+
+  it.each(['minimax', 'fish_audio', 'local_gsvi'] as const)(
+    'toggles only the local %s secret without saving',
+    async (ttsEngine) => {
+      const save = vi.fn();
+      app = mountPanel({ ...DEFAULT_EXTENSION_SETTINGS, ttsEngine }, save);
+      await nextTick();
+      save.mockClear();
+      const input = document.querySelector<HTMLInputElement>('.mtts-secret-row input')!;
+      const toggle = document.querySelector<HTMLButtonElement>('.mtts-secret-row button')!;
+      expect(input.type).toBe('password');
+      expect(toggle.textContent?.trim()).toBe('显示');
+      toggle.click();
+      await nextTick();
+      expect(input.type).toBe('text');
+      expect(toggle.textContent?.trim()).toBe('隐藏');
+      toggle.click();
+      await nextTick();
+      expect(input.type).toBe('password');
+      expect(save).not.toHaveBeenCalled();
+    },
+  );
 
   it('keeps mapping presets out of the primary mapping section', () => {
     app = mountPanel();

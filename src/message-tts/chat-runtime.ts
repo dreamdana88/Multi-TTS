@@ -15,8 +15,9 @@ import {
 } from '../prompt-injection';
 import { extractSaySegments } from './say-parser';
 import { buildTtsInputText, normalizeSayTextForDisplay } from './interjection';
-import { runWithConcurrency } from './prefetch-queue';
+import { createSynthesisQueue } from './prefetch-queue';
 import {
+  buildSegmentPlaybackKey,
   decorateMessageElement,
   findMessageElement,
   isMessageDecorated,
@@ -62,21 +63,13 @@ export type ChatRuntimeHost = PromptInjectionHost & {
 
 const MAX_DOM_ATTEMPTS = 15;
 
-type InflightRequest = {
-  token: number;
-  message_id: number;
-  swipe_id: number;
-  controller: AbortController;
-};
-
 export function createChatRuntime(host: ChatRuntimeHost) {
   const playbacks = new Map<string, PlaybackHandle>();
-  const inflight = new Map<string, InflightRequest>();
-  const memory_blobs = new Map<string, Blob>();
+  const queue = createSynthesisQueue(() => settings().maxConcurrency);
+  const timers = new Set<number>();
   const stops: Array<() => void> = [];
   let started = false;
   let conflict_warned = false;
-  let request_token = 0;
 
   function settings() {
     return host.getSettings();
@@ -90,52 +83,12 @@ export function createChatRuntime(host: ChatRuntimeHost) {
     host.warn?.('检测到旧酒馆助手 Multi-TTS 仍在装饰消息。请只启用其中一个，避免重复生成。');
   }
 
-  function isCancelledError(error: unknown) {
-    return isTtsRequestError(error) && error.code === 'cancelled';
-  }
-
-  function isCurrentInflight(key: string, token: number) {
-    return inflight.get(key)?.token === token;
-  }
-
-  function abortInflight(predicate: (item: InflightRequest) => boolean) {
-    for (const [key, item] of inflight) {
-      if (predicate(item)) {
-        item.controller.abort();
-        inflight.delete(key);
-      }
-    }
-  }
-
-  function abortAllInflight() {
-    abortInflight(() => true);
-  }
-
-  function abortMessageInflight(message_id: number, swipe_id?: number) {
-    abortInflight(
-      (item) =>
-        item.message_id === message_id && (swipe_id === undefined || item.swipe_id !== swipe_id),
-    );
-  }
-
-  function beginInflight(key: string, message_id: number, swipe_id: number) {
-    const existing = inflight.get(key);
-    existing?.controller.abort();
-    request_token += 1;
-    const current: InflightRequest = {
-      token: request_token,
-      message_id,
-      swipe_id,
-      controller: new AbortController(),
-    };
-    inflight.set(key, current);
-    return current;
-  }
-
-  function finishInflight(key: string, token: number) {
-    if (isCurrentInflight(key, token)) {
-      inflight.delete(key);
-    }
+  function schedule(callback: () => void, delay: number) {
+    const id = window.setTimeout(() => {
+      timers.delete(id);
+      callback();
+    }, delay);
+    timers.add(id);
   }
 
   async function ensureAudio(
@@ -145,57 +98,45 @@ export function createChatRuntime(host: ChatRuntimeHost) {
     tts_text: string,
     segment_char?: string,
     emotion?: SayEmotion,
-    options: EnsureAudioOptions = {},
+    options: EnsureAudioOptions & { background?: boolean } = {},
   ): Promise<EnsureAudioResult> {
-    const started = beginInflight(key, message_id, swipe_id);
     try {
       const current = settings();
       const request = buildSynthesisRequest(current, tts_text, segment_char, emotion);
       if (!request) {
-        return { blob: null };
+        return { blob: null, errorMessage: '无法合成：请检查引擎必填配置和角色音色映射' };
       }
-      request.signal = started.controller.signal;
       const cache_input = buildAudioCacheKeyInput(current, tts_text, segment_char, emotion);
-      const cache_key = await createAudioCacheKey(cache_input);
-      if (!isCurrentInflight(key, started.token) || started.controller.signal.aborted) {
-        return { cancelled: true };
-      }
-      if (!options.force) {
-        const memory = memory_blobs.get(cache_key);
-        if (memory) {
-          return { blob: memory };
-        }
-        const cached = await getCachedAudio(cache_key);
-        if (!isCurrentInflight(key, started.token) || started.controller.signal.aborted) {
-          return { cancelled: true };
-        }
-        if (cached) {
-          memory_blobs.set(cache_key, cached);
-          return { blob: cached };
-        }
-      }
-      const adapter = createTtsAdapter(request.engine);
-      const blob = await adapter.synthesize(request);
-      if (blob) {
-        await setCachedAudio(cache_key, blob);
-        memory_blobs.set(cache_key, blob);
-      }
-      if (!isCurrentInflight(key, started.token) || started.controller.signal.aborted) {
-        return { cancelled: true };
-      }
-      return { blob };
+      return await queue.enqueue({
+        message_id,
+        swipe_id,
+        segment_key: key,
+        engine: request.engine,
+        ...options,
+        async lookup(signal) {
+          const cache_key = await createAudioCacheKey(cache_input);
+          const cached = options.force || signal.aborted ? null : await getCachedAudio(cache_key);
+          return { cache_key, cached };
+        },
+        async run(cache_key, signal, claimWrite) {
+          const adapter = createTtsAdapter(request.engine);
+          const blob = await adapter.synthesize({ ...request, signal });
+          if (signal.aborted) return { cancelled: true };
+          if (!claimWrite()) return { blob };
+          try {
+            await setCachedAudio(cache_key, blob);
+          } catch {
+            console.warn(`${LOG_PREFIX} 写入语音缓存失败，本次音频仍可使用`);
+          }
+          return { blob };
+        },
+      });
     } catch (error) {
-      if (
-        isCancelledError(error) ||
-        !isCurrentInflight(key, started.token) ||
-        started.controller.signal.aborted
-      ) {
-        return { cancelled: true };
+      if (isTtsRequestError(error)) {
+        if (error.code === 'cancelled') return { cancelled: true };
+        return { blob: null, errorMessage: error.message };
       }
-      console.error(`${LOG_PREFIX} synthesize failed`);
-      return { blob: null };
-    } finally {
-      finishInflight(key, started.token);
+      return { blob: null, errorMessage: '语音合成失败，请检查服务连接后重试' };
     }
   }
 
@@ -240,7 +181,7 @@ export function createChatRuntime(host: ChatRuntimeHost) {
   }
 
   function applySwipeSwitch(message_id: number, swipe_id: number) {
-    abortMessageInflight(message_id, swipe_id);
+    queue.cancel((scope) => scope.message_id === message_id && scope.swipe_id !== swipe_id);
     stopPlaybacksForOtherSwipes(message_id, swipe_id);
     const root = host.findMessageElement(message_id) ?? findMessageElement(message_id);
     if (root) {
@@ -275,14 +216,14 @@ export function createChatRuntime(host: ChatRuntimeHost) {
 
     if (!root) {
       if (attempt < MAX_DOM_ATTEMPTS) {
-        window.setTimeout(() => decorate(message_id, { ...options, attempt: attempt + 1 }), 120);
+        schedule(() => decorate(message_id, { ...options, attempt: attempt + 1 }), 120);
       }
       return;
     }
     const swipe_id = resolveSwipeId(message, root);
     if (!domMatchesSwipe(message, root, swipe_id)) {
       if (attempt < MAX_DOM_ATTEMPTS) {
-        window.setTimeout(() => decorate(message_id, { ...options, attempt: attempt + 1 }), 120);
+        schedule(() => decorate(message_id, { ...options, attempt: attempt + 1 }), 120);
       }
       return;
     }
@@ -300,7 +241,6 @@ export function createChatRuntime(host: ChatRuntimeHost) {
       displayText: normalizeSayTextForDisplay(segment.text, current.ttsEngine),
       ttsText: buildTtsInputText(segment.text, current.ttsEngine),
     }));
-    const prefetch_tasks: Array<() => Promise<void>> = [];
     const should_prefetch = (index: number) => {
       if (options.skipPrefetch) {
         return false;
@@ -320,7 +260,7 @@ export function createChatRuntime(host: ChatRuntimeHost) {
       prepared,
       {
         ensureAudio: async (segment, _display, tts_text, options) => {
-          const key = `${message_id}:${swipe_id}:${segment.index}`;
+          const key = buildSegmentPlaybackKey(message_id, swipe_id, segment.index);
           return await ensureAudio(
             key,
             message_id,
@@ -332,7 +272,8 @@ export function createChatRuntime(host: ChatRuntimeHost) {
           );
         },
         downloadAudio(blob, id, index) {
-          downloadBlob(blob, buildAudioFilename(id, index));
+          const format = blob.type.toLowerCase().includes('wav') ? 'wav' : 'mp3';
+          downloadBlob(blob, buildAudioFilename(id, index, format));
         },
       },
       playbacks,
@@ -341,26 +282,17 @@ export function createChatRuntime(host: ChatRuntimeHost) {
 
     prepared.forEach((segment, index) => {
       if (should_prefetch(index) && segment.ttsText) {
-        prefetch_tasks.push(async () => {
-          const key = `${message_id}:${swipe_id}:${segment.index}`;
-          try {
-            await ensureAudio(
-              key,
-              message_id,
-              swipe_id,
-              segment.ttsText,
-              segment.char,
-              segment.emotion,
-            );
-          } catch {
-            // prefetch failures stay on the segment when the user clicks
-          }
-        });
+        void ensureAudio(
+          buildSegmentPlaybackKey(message_id, swipe_id, segment.index),
+          message_id,
+          swipe_id,
+          segment.ttsText,
+          segment.char,
+          segment.emotion,
+          { background: true },
+        );
       }
     });
-    if (prefetch_tasks.length > 0) {
-      void runWithConcurrency(prefetch_tasks, current.maxConcurrency);
-    }
   }
 
   function handleMessageEvent(...args: unknown[]) {
@@ -368,7 +300,7 @@ export function createChatRuntime(host: ChatRuntimeHost) {
     if (!Number.isFinite(message_id)) {
       return;
     }
-    window.setTimeout(() => decorate(message_id), 0);
+    schedule(() => decorate(message_id), 0);
   }
 
   function handleMessageUpdated(...args: unknown[]) {
@@ -376,13 +308,13 @@ export function createChatRuntime(host: ChatRuntimeHost) {
     if (!Number.isFinite(message_id)) {
       return;
     }
-    abortMessageInflight(message_id);
+    queue.cancel((scope) => scope.message_id === message_id);
     const root = host.findMessageElement(message_id) ?? findMessageElement(message_id);
     if (root) {
       removeMessageDecorations(root);
     }
     stopPlaybacksForMessage(message_id);
-    window.setTimeout(() => decorate(message_id), 0);
+    schedule(() => decorate(message_id), 0);
   }
 
   function handleSwipeEvent(...args: unknown[]) {
@@ -394,7 +326,7 @@ export function createChatRuntime(host: ChatRuntimeHost) {
     const message = host.getChatMessage(message_id);
     const swipe_id = message ? resolveSwipeId(message, root) : 0;
     applySwipeSwitch(message_id, swipe_id);
-    window.setTimeout(() => decorate(message_id, { skipPrefetch: true }), 0);
+    schedule(() => decorate(message_id, { skipPrefetch: true }), 0);
   }
 
   function decorateVisibleMessages(options: { skipPrefetch?: boolean } = {}) {
@@ -425,10 +357,7 @@ export function createChatRuntime(host: ChatRuntimeHost) {
       decorateVisibleMessages({ skipPrefetch: true });
     });
     listen(host.eventNames.chatChanged, () => {
-      abortAllInflight();
-      playbacks.forEach((handle) => handle.stop());
-      playbacks.clear();
-      stopCurrentPlayback();
+      clearDecorationsAndPlayback();
       applyPromptInjection(host, settings());
       decorateVisibleMessages({ skipPrefetch: true });
     });
@@ -438,19 +367,16 @@ export function createChatRuntime(host: ChatRuntimeHost) {
 
   function stop() {
     stops.splice(0).forEach((stop) => stop());
-    abortAllInflight();
-    playbacks.forEach((handle) => handle.stop());
-    playbacks.clear();
-    memory_blobs.clear();
-    stopCurrentPlayback();
+    clearDecorationsAndPlayback();
     clearPromptInjection(host);
-    removeMessageDecorations(document);
     started = false;
     console.info(`${LOG_PREFIX} chat runtime stopped`);
   }
 
   function clearDecorationsAndPlayback() {
-    abortAllInflight();
+    timers.forEach((timer) => window.clearTimeout(timer));
+    timers.clear();
+    queue.cancel();
     playbacks.forEach((handle) => handle.stop());
     playbacks.clear();
     stopCurrentPlayback();

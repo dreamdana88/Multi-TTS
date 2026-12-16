@@ -21,10 +21,6 @@ SillyTavern 第三方 TTS 扩展，支持 MiniMax、Local-GSVI、IndexTTS 和 Fi
 
 ## Fish Audio
 
-使用 Fish Audio 前，需要额外安装独立的服务端桥接插件：
-
-<https://github.com/dreamdana88/Multi-TTS-Fish-Bridge>
-
-安装并启用 SillyTavern Server Plugins 后，重启 SillyTavern，再在本扩展中配置 Fish Audio。
+浏览器可直接连接 Fish Audio。选择 **Fish Audio**，填入 API Key 和默认音色模型 ID 即可使用。默认模型为 **S3 Pro Free**，也可选择 **S3 Pro** 或 **Drama 3**。
 
 开发基准为 SillyTavern 1.18.0，不锁定客户端版本。

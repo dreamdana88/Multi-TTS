@@ -37,6 +37,7 @@ export type SegmentState = 'idle' | 'loading' | 'ready' | 'playing' | 'error';
 export type EnsureAudioResult = {
   blob?: Blob | null;
   cancelled?: boolean;
+  errorMessage?: string;
 };
 
 export type EnsureAudioOptions = {
@@ -85,23 +86,27 @@ export function removeMessageDecorations(root: ParentNode = document) {
   });
 }
 
-function setSegmentState(segment: HTMLElement, state: SegmentState) {
+function setSegmentState(segment: HTMLElement, state: SegmentState, error_message?: string) {
   segment.classList.remove('is-loading', 'is-ready', 'is-playing', 'is-error');
   if (state !== 'idle') {
     segment.classList.add(`is-${state}`);
   }
-  const indicator = segment.querySelector('.tavern-multi-tts-indicator');
+  const indicator = segment.querySelector<HTMLElement>('.tavern-multi-tts-indicator');
+  const label =
+    state === 'error'
+      ? error_message || '语音生成或播放失败，点击重试'
+      : state === 'loading'
+        ? '正在生成语音'
+        : state === 'playing'
+          ? '暂停播放'
+          : '播放这句语音';
+  segment.title = label;
+  segment.setAttribute('aria-label', label);
   if (indicator) {
+    indicator.title = label;
+    indicator.setAttribute('aria-label', label);
     indicator.textContent =
-      state === 'loading'
-        ? '⏳'
-        : state === 'ready'
-          ? '▶'
-          : state === 'playing'
-            ? '⏸'
-            : state === 'error'
-              ? '⚠'
-              : '▶';
+      state === 'loading' ? '⏳' : state === 'playing' ? '⏸' : state === 'error' ? '⚠' : '▶';
   }
 }
 
@@ -184,7 +189,6 @@ function createSegmentElement(
 
   const indicator = document.createElement('span');
   indicator.className = 'tavern-multi-tts-indicator';
-  indicator.textContent = '▶';
 
   const actions = document.createElement('span');
   actions.className = 'tavern-multi-tts-actions';
@@ -204,7 +208,7 @@ function createSegmentElement(
         return null;
       }
       if (!result.blob) {
-        setSegmentState(root, 'error');
+        setSegmentState(root, 'error', result.errorMessage);
         return null;
       }
       setSegmentState(root, 'ready');
@@ -252,6 +256,7 @@ function createSegmentElement(
 
   const toggle = async () => {
     if (!current) {
+      await restart();
       return;
     }
     const state = current.getState();

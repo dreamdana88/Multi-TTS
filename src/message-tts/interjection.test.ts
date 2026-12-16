@@ -36,6 +36,12 @@ describe('interjection normalization', () => {
       '你居然来了。[中文提示] [this sentence is intentionally far too long to be a prompt]',
     );
     expect(normalizeSayTextForDisplay('[whispers softly]小声一点', 'fish_audio')).toBe('小声一点');
+    expect(
+      normalizeSayTextForDisplay(
+        '[voice drops, cold]我只问最后一遍。[pause]你到底是谁？[through gritted teeth]',
+        'fish_audio',
+      ),
+    ).toBe('我只问最后一遍。你到底是谁？');
   });
 
   it('returns empty string when only illegal tags remain', () => {

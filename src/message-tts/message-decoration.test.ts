@@ -147,6 +147,65 @@ describe('message decoration', () => {
     expect(isMessageDecorated(root)).toBe(false);
   });
 
+  it('shows a specific error on both controls, retries, pauses and resumes via the indicator', async () => {
+    const root = createMessage(1, '重试');
+    const reason = 'Fish Audio 请求失败：请求频率限制';
+    const ensureAudio = vi
+      .fn()
+      .mockResolvedValueOnce({ blob: null, errorMessage: reason })
+      .mockResolvedValue({ blob: new Blob(['ok']) });
+    const audios: FakeAudio[] = [];
+    class FakeAudio {
+      onplay?: () => void;
+      onpause?: () => void;
+      onended?: () => void;
+      constructor() {
+        audios.push(this);
+      }
+      play = vi.fn(async () => this.onplay?.());
+      pause = vi.fn(() => this.onpause?.());
+    }
+    vi.stubGlobal('Audio', FakeAudio);
+    vi.stubGlobal('URL', { createObjectURL: () => 'blob:fake', revokeObjectURL: vi.fn() });
+    try {
+      decorateMessageElement(
+        root,
+        1,
+        [{ index: 0, text: '重试', displayText: '重试', ttsText: '重试' }],
+        { ensureAudio, downloadAudio: vi.fn() },
+        new Map(),
+      );
+      const segment = root.querySelector<HTMLElement>(`.${SEGMENT_CLASS}`)!;
+      const icon = segment.querySelector<HTMLElement>('.tavern-multi-tts-indicator')!;
+      icon.click();
+      await vi.waitFor(() => expect(icon.textContent).toBe('⚠'));
+      for (const element of [icon, segment]) {
+        expect(element.title).toBe(reason);
+        expect(element.getAttribute('aria-label')).toBe(reason);
+      }
+      icon.click();
+      await vi.waitFor(() => expect(icon.textContent).toBe('⏸'));
+      for (const element of [icon, segment]) {
+        expect(element.title).not.toContain(reason);
+        expect(element.getAttribute('aria-label')).not.toContain(reason);
+      }
+      icon.click();
+      expect(audios[0].pause).toHaveBeenCalledTimes(1);
+      expect(icon.textContent).toBe('▶');
+      icon.click();
+      expect(audios[0].play).toHaveBeenCalledTimes(2);
+      expect(ensureAudio).toHaveBeenCalledTimes(2);
+      audios[0].onended?.();
+      expect(segment.classList.contains('is-ready')).toBe(true);
+      icon.click();
+      await vi.waitFor(() => expect(icon.textContent).toBe('⏸'));
+      expect(ensureAudio).toHaveBeenCalledTimes(3);
+      audios[1].onended?.();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('does not mark a cancelled ensure as an error', async () => {
     const root = createMessage(6, '你好');
     decorateMessageElement(
