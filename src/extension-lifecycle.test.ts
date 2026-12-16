@@ -156,7 +156,7 @@ describe('createExtensionRuntime', () => {
     expect(panel.unmount).toHaveBeenCalledTimes(1);
     expect(document.getElementById(EXTENSION_ROOT_ID)).toBeNull();
     expect(runtime.isActive()).toBe(false);
-    expect(stored.value).toMatchObject({ schemaVersion: 3, enabled: false });
+    expect(stored.value).toMatchObject({ schemaVersion: 4, enabled: false });
   });
 
   it('cleans settings on clean and delete', () => {
@@ -240,4 +240,32 @@ describe('createExtensionRuntime', () => {
     expect(syncInjection).toHaveBeenCalledTimes(3);
     expect(refreshDecorations).toHaveBeenCalledTimes(2);
   });
+});
+it('persists a chat update once, notifies the panel for unbound chats, and does not repeat runtime effects', () => {
+  document.body.innerHTML = '<div id="extensions_settings2"></div>';
+  const { host, stored } = createHost();
+  const save = vi.spyOn(host, 'writeSettings');
+  const panel = { mount: vi.fn(), unmount: vi.fn(), syncChatTarget: vi.fn() };
+  const effects = { syncInjection: vi.fn(), refreshDecorations: vi.fn() };
+  const runtime = createExtensionRuntime(host, panel, effects);
+  runtime.activate();
+  save.mockClear();
+  const target = { key: 'group:5', name: '群', kind: 'group' as const };
+  const settings = {
+    ...DEFAULT_EXTENSION_SETTINGS,
+    characterMappings: [{ characterName: '甲', minimaxVoiceId: 'a' }],
+  };
+  runtime.syncChatTarget(target, settings);
+  runtime.syncChatTarget({ key: 'char:b.png', name: '乙', kind: 'character' });
+  expect(save).toHaveBeenCalledExactlyOnceWith(settings);
+  expect(stored.value).toEqual(settings);
+  expect(panel.syncChatTarget.mock.calls).toEqual([
+    [target, settings],
+    [{ key: 'char:b.png', name: '乙', kind: 'character' }, undefined],
+  ]);
+  expect(effects.syncInjection).not.toHaveBeenCalled();
+  expect(effects.refreshDecorations).not.toHaveBeenCalled();
+  runtime.disable();
+  runtime.syncChatTarget(null, settings);
+  expect(save).toHaveBeenCalledTimes(1);
 });

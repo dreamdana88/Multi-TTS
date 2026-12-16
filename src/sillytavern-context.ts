@@ -4,6 +4,8 @@ import type { ExtensionHost } from './extension-lifecycle';
 import { findSettingsRoot } from './extension-lifecycle';
 import type { ChatMessageRecord, ChatRuntimeHost } from './message-tts/chat-runtime';
 
+export type ChatTarget = { key: string; name: string; kind: 'character' | 'group' };
+
 type EventListener = (...args: unknown[]) => void;
 
 type EventSourceLike = {
@@ -25,6 +27,10 @@ type SillyTavernContext = {
     CHAT_CHANGED?: string;
   };
   chat?: unknown;
+  characterId?: unknown;
+  groupId?: unknown;
+  characters?: unknown;
+  groups?: unknown;
   setExtensionPrompt?: (
     key: string,
     value: string,
@@ -115,6 +121,10 @@ function asContext(value: unknown): SillyTavernContext {
     eventSource: event_source,
     eventTypes: event_types,
     chat: value.chat,
+    characterId: value.characterId,
+    groupId: value.groupId,
+    characters: value.characters,
+    groups: value.groups,
     setExtensionPrompt:
       typeof value.setExtensionPrompt === 'function'
         ? (value.setExtensionPrompt as SillyTavernContext['setExtensionPrompt'])
@@ -131,6 +141,35 @@ export function getSillyTavernContext(): SillyTavernContext {
     throw new Error('SillyTavern.getContext() 不可用。请在 SillyTavern 中加载此扩展');
   }
   return asContext(api.getContext());
+}
+
+function trimmed(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function groupId(value: unknown): string {
+  return typeof value === 'number' && Number.isFinite(value) ? String(value) : trimmed(value);
+}
+
+export function getCurrentChatTarget(): ChatTarget | null {
+  const context = getSillyTavernContext();
+  const group_id = groupId(context.groupId);
+  if (group_id) {
+    const group = Array.isArray(context.groups)
+      ? context.groups.find((item: unknown) => isRecord(item) && groupId(item.id) === group_id)
+      : undefined;
+    return { key: `group:${group_id}`, name: trimmed(group?.name) || group_id, kind: 'group' };
+  }
+  const raw = context.characterId;
+  if (typeof raw !== 'number' && !trimmed(raw)) return null;
+  const index = Number(raw);
+  if (!Number.isInteger(index) || index < 0 || !Array.isArray(context.characters)) return null;
+  const card: unknown = context.characters[index];
+  if (!isRecord(card)) return null;
+  const avatar = trimmed(card.avatar);
+  const name = trimmed(card.name) || avatar;
+  if (!name) return null;
+  return { key: avatar ? `char:${avatar}` : `char_name:${name}`, name, kind: 'character' };
 }
 
 export function createSillyTavernHost(): ExtensionHost {
@@ -188,11 +227,10 @@ export function createSillyTavernChatHost(get_settings: () => ExtensionSettings)
   const event_source = context.eventSource;
   return {
     getSettings: get_settings,
+    getCurrentChatTarget,
     getChatMessage(message_id) {
-      if (!Array.isArray(context.chat)) {
-        return null;
-      }
-      return asChatMessage(context.chat[message_id]);
+      const { chat } = getSillyTavernContext();
+      return Array.isArray(chat) ? asChatMessage(chat[message_id]) : null;
     },
     findMessageElement(message_id) {
       return document.querySelector<HTMLElement>(`#chat .mes[mesid="${message_id}"]`);

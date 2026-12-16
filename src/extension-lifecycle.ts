@@ -1,5 +1,6 @@
 import { EXTENSION_ROOT_ID, LOG_PREFIX } from './extension-meta';
 import { parseExtensionSettings, type ExtensionSettings } from './extension-settings';
+import type { ChatTarget } from './sillytavern-context';
 import { planSettingsSync } from './settings-sync';
 
 export type ExtensionHost = {
@@ -13,6 +14,7 @@ export type ExtensionHost = {
 
 export type SettingsPanelMount = {
   mount(root: HTMLElement, settings: ExtensionSettings): void;
+  syncChatTarget?(target: ChatTarget | null, settings?: ExtensionSettings): void;
   unmount(): void;
 };
 
@@ -163,6 +165,12 @@ export function createExtensionRuntime(
       teardown({ removeSettings: true });
       console.info(`${LOG_PREFIX} deleted`);
       return side_effects.clearCache?.();
+    },
+    syncChatTarget(target: ChatTarget | null, settings?: ExtensionSettings) {
+      if (!active) return;
+      // chat-runtime 本身负责注入和装饰，不走面板更新入口再刷新一遍。
+      if (settings) host.writeSettings(settings);
+      panel.syncChatTarget?.(target, settings);
     },
     updateSettings(next: ExtensionSettings) {
       const previous = currentSettings();

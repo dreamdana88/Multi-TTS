@@ -277,6 +277,10 @@
   min-width: 0;
 }
 
+.tavern-multi-tts-settings .mtts-binding-status {
+  overflow-wrap: anywhere;
+}
+
 .tavern-multi-tts-settings .mtts-label {
   color: var(--mtts-muted);
   font-size: 12px;

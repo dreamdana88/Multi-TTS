@@ -8,6 +8,51 @@ import {
 } from './extension-settings';
 
 describe('parseExtensionSettings', () => {
+  it('adds empty binding tables to version 3 without changing mappings or presets', () => {
+    const mappings = [{ characterName: '甲', minimaxVoiceId: 'voice' }];
+    const presets = [{ name: '旧方案', mappings }];
+    const parsed = parseExtensionSettings({
+      schemaVersion: 3,
+      characterMappings: mappings,
+      characterMappingPresets: presets,
+    });
+    expect(parsed.schemaVersion).toBe(4);
+    expect(parsed.cardPresetBindings).toEqual({
+      minimax: {},
+      local_gsvi: {},
+      index_tts: {},
+      fish_audio: {},
+    });
+    expect(parsed.characterMappings).toEqual(mappings);
+    expect(parsed.characterMappingPresets).toEqual(presets);
+  });
+
+  it('keeps only known engine and properly typed, non-empty target/preset pairs', () => {
+    const parsed = parseExtensionSettings({
+      cardPresetBindings: {
+        minimax: {
+          ' char:a.png ': ' 方案 ',
+          'group:9': '群',
+          'char_name:备用': '备用',
+          'char:': '坏',
+          ' ': '坏',
+          'char:b.png': '',
+          'char:c.png': 1,
+        },
+        index_tts: ['not an object'],
+        local_gsvi: null,
+        fish_audio: { 'group:9': 'Fish' },
+        future_engine: { 'group:9': '未知' },
+      },
+    });
+    expect(parsed.cardPresetBindings).toEqual({
+      minimax: { 'char:a.png': '方案', 'group:9': '群', 'char_name:备用': '备用' },
+      local_gsvi: {},
+      index_tts: {},
+      fish_audio: { 'group:9': 'Fish' },
+    });
+  });
+
   it('returns defaults for missing or invalid input', () => {
     expect(parseExtensionSettings(undefined)).toEqual(DEFAULT_EXTENSION_SETTINGS);
     expect(parseExtensionSettings(null)).toEqual(DEFAULT_EXTENSION_SETTINGS);
@@ -252,7 +297,7 @@ describe('parseExtensionSettings', () => {
         },
       ],
     });
-    expect(parsed.schemaVersion).toBe(3);
+    expect(parsed.schemaVersion).toBe(EXTENSION_SETTINGS_SCHEMA_VERSION);
     expect(parsed.fishAudioModel).toBe('s3-pro');
     expect(parsed.fishAudioApiKey).toBe('fish-secret');
     expect(parsed.fishAudioReferenceId).toBe('public-model');

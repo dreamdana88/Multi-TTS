@@ -10,6 +10,7 @@ import type { ExtensionSettings } from './extension-settings';
 import SettingsPanel from './settings-panel.vue';
 
 let vue_app: App<Element> | null = null;
+let settings_panel: InstanceType<typeof SettingsPanel> | null = null;
 let runtime: ReturnType<typeof createExtensionRuntime> | null = null;
 let chat_runtime: ReturnType<typeof createChatRuntime> | null = null;
 function getSettings(): ExtensionSettings {
@@ -17,7 +18,12 @@ function getSettings(): ExtensionSettings {
 }
 
 function getChatRuntime() {
-  chat_runtime ??= createChatRuntime(createSillyTavernChatHost(getSettings));
+  chat_runtime ??= createChatRuntime({
+    ...createSillyTavernChatHost(getSettings),
+    syncChatTarget(target, settings) {
+      runtime?.syncChatTarget(target, settings);
+    },
+  });
   return chat_runtime;
 }
 
@@ -39,11 +45,15 @@ function getRuntime() {
             runtime?.updateSettings(next);
           },
         });
-        vue_app.mount(root);
+        settings_panel = vue_app.mount(root) as InstanceType<typeof SettingsPanel>;
+      },
+      syncChatTarget(target, settings) {
+        settings_panel?.syncChatTarget(target, settings);
       },
       unmount() {
         vue_app?.unmount();
         vue_app = null;
+        settings_panel = null;
       },
     },
     {

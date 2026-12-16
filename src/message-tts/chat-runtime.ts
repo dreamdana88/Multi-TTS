@@ -13,6 +13,8 @@ import {
   clearPromptInjection,
   type PromptInjectionHost,
 } from '../prompt-injection';
+import { resolveAutoAppliedMappings } from '../settings-panel/mapping-presets';
+import type { ChatTarget } from '../sillytavern-context';
 import { extractSaySegments } from './say-parser';
 import { buildTtsInputText, normalizeSayTextForDisplay } from './interjection';
 import { createSynthesisQueue } from './prefetch-queue';
@@ -47,6 +49,8 @@ export type ChatEventSource = {
 
 export type ChatRuntimeHost = PromptInjectionHost & {
   getSettings(): ExtensionSettings;
+  getCurrentChatTarget?(): ChatTarget | null;
+  syncChatTarget?(target: ChatTarget | null, settings?: ExtensionSettings): void;
   getChatMessage(message_id: number): ChatMessageRecord | null;
   findMessageElement(message_id: number): HTMLElement | null;
   eventSource: ChatEventSource;
@@ -343,12 +347,20 @@ export function createChatRuntime(host: ChatRuntimeHost) {
     stops.push(() => host.eventSource.removeListener(event_name, listener));
   }
 
+  function applyChatPreset() {
+    const current = settings();
+    const target = host.getCurrentChatTarget?.() ?? null;
+    const applied = target ? resolveAutoAppliedMappings(current, target.key) : null;
+    host.syncChatTarget?.(target, applied?.settings);
+    return applied?.settings ?? current;
+  }
+
   function start() {
     if (started) {
       return;
     }
     started = true;
-    applyPromptInjection(host, settings());
+    applyPromptInjection(host, applyChatPreset());
     listen(host.eventNames.messageReceived, handleMessageEvent);
     listen(host.eventNames.messageRendered, handleMessageEvent);
     listen(host.eventNames.messageUpdated, handleMessageUpdated);
@@ -358,7 +370,7 @@ export function createChatRuntime(host: ChatRuntimeHost) {
     });
     listen(host.eventNames.chatChanged, () => {
       clearDecorationsAndPlayback();
-      applyPromptInjection(host, settings());
+      applyPromptInjection(host, applyChatPreset());
       decorateVisibleMessages({ skipPrefetch: true });
     });
     decorateVisibleMessages({ skipPrefetch: true });

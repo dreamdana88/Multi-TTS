@@ -7,7 +7,7 @@ import {
   type TtsEngineId,
 } from './engines/contract';
 
-export const EXTENSION_SETTINGS_SCHEMA_VERSION = 3 as const;
+export const EXTENSION_SETTINGS_SCHEMA_VERSION = 4 as const;
 
 export const TTS_MODELS = [
   'speech-02-hd',
@@ -213,8 +213,18 @@ const LEGACY_FISH_AUDIO_INJECT_TEMPLATES: readonly string[] = [
   ].join('\n'),
 ];
 
+export const MAPPING_FIELDS = {
+  minimax: ['characterMappings', 'characterMappingPresets'],
+  local_gsvi: ['gsviCharacterMappings', 'gsviCharacterMappingPresets'],
+  index_tts: ['indexTtsCharacterMappings', 'indexTtsCharacterMappingPresets'],
+  fish_audio: ['fishAudioCharacterMappings', 'fishAudioCharacterMappingPresets'],
+} as const satisfies Record<TtsEngineId, readonly [string, string]>;
+
+export const MAPPING_ENGINES = Object.keys(MAPPING_FIELDS) as TtsEngineId[];
+
 export type ExtensionSettings = {
   schemaVersion: typeof EXTENSION_SETTINGS_SCHEMA_VERSION;
+  cardPresetBindings: Record<TtsEngineId, Record<string, string>>;
   enabled: boolean;
   ttsEngine: TtsEngineId;
   apiKey: string;
@@ -273,6 +283,7 @@ export type ExtensionSettings = {
 
 export const DEFAULT_EXTENSION_SETTINGS: ExtensionSettings = {
   schemaVersion: EXTENSION_SETTINGS_SCHEMA_VERSION,
+  cardPresetBindings: { minimax: {}, local_gsvi: {}, index_tts: {}, fish_audio: {} },
   enabled: true,
   ttsEngine: 'minimax',
   apiKey: '',
@@ -375,9 +386,10 @@ function asEngine(value: unknown): TtsEngineId {
 }
 
 function asIndexTtsLanguage(value: unknown): IndexTtsLanguage {
-  return (INDEX_TTS_LANGUAGES as readonly string[]).includes(String(value))
-    ? (value as IndexTtsLanguage)
-    : DEFAULT_EXTENSION_SETTINGS.indexTtsLanguage;
+  return (
+    INDEX_TTS_LANGUAGES.find((language) => language === value) ??
+    DEFAULT_EXTENSION_SETTINGS.indexTtsLanguage
+  );
 }
 
 function asFishAudioModel(value: unknown): FishAudioModel {
@@ -535,10 +547,29 @@ function asFiniteNumber(value: unknown, fallback: number): number {
   return Number.isFinite(numeric) ? numeric : fallback;
 }
 
+export function parsePresetBindings(value: unknown): Record<string, string> {
+  const pairs: Array<[string, string]> = [];
+  if (isRecord(value)) {
+    for (const [raw_key, raw_name] of Object.entries(value)) {
+      const key = raw_key.trim();
+      const name = asString(raw_name, '').trim();
+      if (name && /^(?:group|char|char_name):\S/.test(key)) pairs.push([key, name]);
+    }
+  }
+  return Object.fromEntries(pairs);
+}
+
 export function parseExtensionSettings(raw: unknown): ExtensionSettings {
   const source = isRecord(raw) ? raw : {};
+  const bindings = isRecord(source.cardPresetBindings) ? source.cardPresetBindings : {};
   return {
     schemaVersion: EXTENSION_SETTINGS_SCHEMA_VERSION,
+    cardPresetBindings: {
+      minimax: parsePresetBindings(bindings.minimax),
+      local_gsvi: parsePresetBindings(bindings.local_gsvi),
+      index_tts: parsePresetBindings(bindings.index_tts),
+      fish_audio: parsePresetBindings(bindings.fish_audio),
+    },
     enabled: asBoolean(source.enabled, DEFAULT_EXTENSION_SETTINGS.enabled),
     ttsEngine: asEngine(source.ttsEngine),
     apiKey: asString(source.apiKey, ''),

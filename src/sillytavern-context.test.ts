@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createExtensionRuntime } from './extension-lifecycle';
 import { EXTENSION_ROOT_ID } from './extension-meta';
-import { createSillyTavernChatHost, createSillyTavernHost } from './sillytavern-context';
+import {
+  createSillyTavernChatHost,
+  createSillyTavernHost,
+  getCurrentChatTarget,
+} from './sillytavern-context';
 import { DEFAULT_EXTENSION_SETTINGS, type ExtensionSettings } from './extension-settings';
 
 const APP_READY = 'app_ready';
@@ -147,5 +151,56 @@ describe('createSillyTavernChatHost event mapping', () => {
     }));
     expect(host.eventNames.messageSwiped).toBe('message_swiped');
     expect(host.eventNames.moreMessagesLoaded).toBe('more_messages_loaded');
+  });
+});
+describe('current SillyTavern chat target', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('uses the card filename after array reorder and picks the current group first', () => {
+    const a = { name: ' 甲 ', avatar: ' a.png ' };
+    const b = { name: '乙', avatar: 'b.png' };
+    let context: Record<string, unknown> = {
+      extensionSettings: {},
+      saveSettingsDebounced: vi.fn(),
+      characterId: '0',
+      characters: [a, b],
+      chat: [{ mes: 'a' }],
+      eventSource: createFakeEventSource(),
+    };
+    vi.stubGlobal('SillyTavern', { getContext: () => context });
+    const host = createSillyTavernChatHost(() => DEFAULT_EXTENSION_SETTINGS);
+    expect(getCurrentChatTarget()).toEqual({ key: 'char:a.png', name: '甲', kind: 'character' });
+    context = { ...context, characterId: 1, characters: [b, a], chat: [{ mes: 'fresh' }] };
+    expect(host.getCurrentChatTarget?.()?.key).toBe('char:a.png');
+    expect(host.getChatMessage(0)?.mes).toBe('fresh');
+    context = { ...context, groupId: 7, groups: [{ id: '7', name: ' 群 ' }] };
+    expect(getCurrentChatTarget()).toEqual({ key: 'group:7', name: '群', kind: 'group' });
+    context = { ...context, groupId: ' unknown ' };
+    expect(getCurrentChatTarget()?.name).toBe('unknown');
+    expect(a).toEqual({ name: ' 甲 ', avatar: ' a.png ' });
+  });
+
+  it('falls back to card name only when needed and returns null for no valid chat', () => {
+    const context = {
+      extensionSettings: {},
+      saveSettingsDebounced: vi.fn(),
+      characterId: undefined as unknown,
+      groupId: '' as unknown,
+      characters: [{ name: '备用' }],
+    };
+    vi.stubGlobal('SillyTavern', { getContext: () => context });
+    for (const id of [null, undefined, '', NaN, 'nope', -1, 99, false]) {
+      context.characterId = id;
+      expect(getCurrentChatTarget()).toBeNull();
+    }
+    context.characterId = 0;
+    context.groupId = Infinity;
+    expect(getCurrentChatTarget()).toEqual({
+      key: 'char_name:备用',
+      name: '备用',
+      kind: 'character',
+    });
+    context.groupId = 0;
+    expect(getCurrentChatTarget()?.key).toBe('group:0');
   });
 });

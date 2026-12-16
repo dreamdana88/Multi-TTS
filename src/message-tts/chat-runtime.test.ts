@@ -1179,3 +1179,59 @@ describe('createChatRuntime', () => {
     expect(document.querySelector('.is-error')).toBeNull();
   });
 });
+it('applies an engine-bound preset at startup and chat changes before decoration and injection', () => {
+  const b = { characterName: '鲍勃', minimaxVoiceId: 'bob' };
+  const a = { characterName: '爱丽丝', minimaxVoiceId: 'alice' };
+  mountChat(messageHtml(1, '你好 嗨'));
+  const { host, settings, listeners, prompts } = createHost(
+    {},
+    {
+      1: { mes: '<say char="爱丽丝">你好</say><say char="鲍勃">嗨</say>', swipe_id: 0 },
+    },
+  );
+  Object.assign(settings, mappedSettings(), {
+    characterMappings: [b],
+    characterMappingPresets: [
+      { name: '卡', mappings: [a] },
+      { name: '群', mappings: [b] },
+    ],
+    cardPresetBindings: {
+      ...DEFAULT_EXTENSION_SETTINGS.cardPresetBindings,
+      minimax: { 'char:alice.png': '卡', 'group:7': '群' },
+    },
+  });
+  let target = {
+    key: 'char:alice.png',
+    name: '爱丽丝',
+    kind: 'character' as 'character' | 'group',
+  };
+  host.getCurrentChatTarget = () => target;
+  const sync = vi.fn<NonNullable<ChatRuntimeHost['syncChatTarget']>>((_, next) => {
+    if (next) Object.assign(settings, next);
+  });
+  host.syncChatTarget = sync;
+  const runtime = createChatRuntime(host);
+  const texts = () =>
+    Array.from(document.querySelectorAll('.tavern-multi-tts-text'), (node) => node.textContent);
+  try {
+    runtime.start();
+    expect(sync).toHaveBeenCalledTimes(1);
+    expect(settings.characterMappings).toEqual([a]);
+    expect(prompts.get(PROMPT_INJECTION_ID)).toContain('爱丽丝');
+    expect(texts()).toEqual(['你好']);
+    target = { key: 'group:7', name: '群', kind: 'group' };
+    emit(listeners, 'chat_id_changed');
+    expect(sync).toHaveBeenCalledTimes(2);
+    expect(settings.characterMappings).toEqual([b]);
+    expect(prompts.get(PROMPT_INJECTION_ID)).toContain('鲍勃');
+    expect(texts()).toEqual(['嗨']);
+    target = { key: 'char:none.png', name: '未绑定', kind: 'character' };
+    emit(listeners, 'chat_id_changed');
+    expect(sync).toHaveBeenLastCalledWith(target, undefined);
+    expect(settings.characterMappings).toEqual([b]);
+    expect(texts()).toEqual(['嗨']);
+  } finally {
+    runtime.stop();
+    document.body.innerHTML = '';
+  }
+});

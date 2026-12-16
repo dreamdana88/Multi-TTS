@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { getDefaultAudioCacheStats, clearDefaultAudioCache } from './audio-cache';
-import { playAudioBlob } from './audio-playback';
+import { downloadBlob, playAudioBlob } from './audio-playback';
 import {
   FISH_AUDIO_MODELS,
   INDEX_TTS_LANGUAGES,
@@ -19,7 +19,11 @@ import { buildSynthesisRequest, buildVoiceCatalogRequest } from './message-tts/s
 import {
   deleteNamedPreset,
   duplicateNames,
+  exportPresetConfig,
   loadNamedPreset,
+  MAX_PRESET_IMPORT_BYTES,
+  mergePresetConfig,
+  removePresetBindings,
   saveNamedPreset,
   sortPresets,
 } from './settings-panel/mapping-presets';
@@ -37,6 +41,8 @@ import {
   gsviLanguages,
   uniqueVoiceLanguages,
 } from './settings-panel/voice-catalog-filter';
+
+import type { ChatTarget } from './sillytavern-context';
 
 const props = defineProps<{
   displayName: string;
@@ -58,6 +64,9 @@ const busy = ref(false);
 const catalogs = reactive(createEngineCatalogs());
 const mapping_preset_name = ref('');
 const selected_mapping_preset = ref('');
+const chat_target = ref<ChatTarget | null>(null);
+const import_input = ref<HTMLInputElement | null>(null);
+const importing = ref(false);
 const cache_count = ref(0);
 const cache_bytes = ref(0);
 const save_status = ref<SaveStatus>('saved');
@@ -71,6 +80,7 @@ const connection_by_engine = reactive<Record<TtsEngineId, EngineConnection>>({
 
 let save_timer: number | undefined;
 let hydrating = true;
+let synced_snapshot: string | undefined;
 let media_query: MediaQueryList | null = null;
 
 const is_minimax = computed(() => draft.ttsEngine === 'minimax');
@@ -116,6 +126,16 @@ const mapping_presets = computed(() => {
   }
   return sortPresets(draft.characterMappingPresets);
 });
+const bound_preset = computed(() => {
+  const key = chat_target.value?.key;
+  return key ? (draft.cardPresetBindings[draft.ttsEngine][key] ?? '') : '';
+});
+const can_bind_preset = computed(() =>
+  Boolean(
+    chat_target.value &&
+    mapping_presets.value.some((item) => item.name === selected_mapping_preset.value),
+  ),
+);
 const duplicated_mapping_names = computed(() =>
   duplicateNames(
     (is_index_tts.value
@@ -181,7 +201,11 @@ watch(
   draft,
   () => {
     try {
-      props.onSettingsChange(parseExtensionSettings(draft));
+      const next = parseExtensionSettings(draft);
+      const external = synced_snapshot !== undefined && JSON.stringify(next) === synced_snapshot;
+      synced_snapshot = undefined;
+      if (external) return;
+      props.onSettingsChange(next);
       if (hydrating) {
         hydrating = false;
         save_status.value = 'saved';
@@ -198,6 +222,18 @@ watch(
   },
   { deep: true },
 );
+
+function syncChatTarget(target: ChatTarget | null, settings?: ExtensionSettings) {
+  chat_target.value = target;
+  if (settings) {
+    const next = parseExtensionSettings(settings);
+    // draft 的 watcher 是批处理的；只有与外部同步完全一致的一次更新才跳过保存。
+    synced_snapshot = JSON.stringify(next);
+    Object.assign(draft, next);
+  }
+}
+
+defineExpose({ syncChatTarget });
 
 function setNotice(message: string, is_error = false) {
   notice.value = message;
@@ -530,8 +566,78 @@ function deletePreset() {
     draft.indexTtsCharacterMappingPresets =
       result.presets as ExtensionSettings['indexTtsCharacterMappingPresets'];
   }
+  draft.cardPresetBindings[draft.ttsEngine] = removePresetBindings(
+    draft.cardPresetBindings[draft.ttsEngine],
+    selected_mapping_preset.value.trim(),
+  );
   selected_mapping_preset.value = '';
   setNotice(presetNotice(result.message));
+}
+
+function bindPreset() {
+  const target = chat_target.value;
+  if (!target || !can_bind_preset.value) return;
+  const name = selected_mapping_preset.value;
+  draft.cardPresetBindings[draft.ttsEngine][target.key] = name;
+  setNotice(`已绑定「${name}」，下次打开此对话时会自动载入`);
+}
+
+function unbindPreset() {
+  const target = chat_target.value;
+  if (!target || !bound_preset.value) return;
+  delete draft.cardPresetBindings[draft.ttsEngine][target.key];
+  setNotice('已解除当前对话的方案绑定，现有映射保留');
+}
+
+function exportPresets() {
+  try {
+    const json = JSON.stringify(exportPresetConfig(draft), null, 2);
+    downloadBlob(new Blob([json], { type: 'application/json' }), 'tavern_multi_tts_presets.json');
+    setNotice('已导出四个引擎的映射、方案和绑定');
+  } catch {
+    setNotice('无法导出方案配置，请检查浏览器下载权限', true);
+  }
+}
+
+function resetImportInput() {
+  if (import_input.value) import_input.value.value = '';
+}
+
+async function importPresets(event: Event) {
+  const input = event.currentTarget as HTMLInputElement;
+  const file = input.files?.[0];
+  resetImportInput();
+  if (!file || importing.value) return;
+  if (file.size > MAX_PRESET_IMPORT_BYTES) {
+    setNotice('方案文件超过 2 MB，请拆分后重试', true);
+    return;
+  }
+  importing.value = true;
+  try {
+    const json = await file.text();
+    if (!import_input.value) return;
+    const result = mergePresetConfig(draft, json);
+    if ('error' in result) {
+      setNotice(result.error, true);
+      return;
+    }
+    const { counts } = result;
+    const summary = `${counts.engines} 个引擎，${counts.mappings} 条映射、${counts.presets} 个方案、${counts.bindings} 条绑定`;
+    if (
+      !window.confirm(
+        `导入 ${summary}？非空映射会替换对应引擎的当前映射，同名方案与同目标绑定会覆盖。不会修改 API Key 或服务配置。`,
+      )
+    ) {
+      setNotice('已取消导入，未更改设置');
+      return;
+    }
+    Object.assign(draft, result.settings);
+    setNotice(`已导入 ${summary}`);
+  } catch {
+    setNotice('读取方案文件失败，请重新选择 JSON 文件', true);
+  } finally {
+    importing.value = false;
+  }
 }
 
 async function checkConnection() {
@@ -834,7 +940,7 @@ void refreshCache().catch((error) => fail(error, '读取缓存失败'));
                   v-model="draft.voiceId"
                   class="text_pole"
                   type="text"
-                  placeholder="无 char 的台词使用"
+                  placeholder="未指定角色名时的默认音色"
                 />
               </label>
               <div class="mtts-actions">
@@ -884,18 +990,18 @@ void refreshCache().catch((error) => fail(error, '读取缓存失败'));
                         <span class="mtts-label">性别</span>
                         <select v-model="catalogs.minimax.filter.gender" class="text_pole">
                           <option value="all">全部性别</option>
-                          <option value="Female">Female</option>
-                          <option value="Male">Male</option>
-                          <option value="Unknown">Unknown</option>
+                          <option value="Female">女声</option>
+                          <option value="Male">男声</option>
+                          <option value="Unknown">未标注</option>
                         </select>
                       </label>
                       <label class="mtts-field">
                         <span class="mtts-label">来源</span>
                         <select v-model="catalogs.minimax.filter.source" class="text_pole">
                           <option value="all">全部来源</option>
-                          <option value="system">system</option>
-                          <option value="voice_cloning">voice_cloning</option>
-                          <option value="voice_generation">voice_generation</option>
+                          <option value="system">官方系统</option>
+                          <option value="voice_cloning">克隆音色</option>
+                          <option value="voice_generation">生成音色</option>
                         </select>
                       </label>
                     </div>
@@ -1146,7 +1252,7 @@ void refreshCache().catch((error) => fail(error, '读取缓存失败'));
                     <input v-model="mapping.characterName" class="text_pole" type="text" />
                   </label>
                   <label class="mtts-field">
-                    <span class="mtts-label">Voice ID</span>
+                    <span class="mtts-label">音色 ID</span>
                     <input v-model="mapping.minimaxVoiceId" class="text_pole" type="text" />
                   </label>
                   <label v-if="minimax_voices.length > 0" class="mtts-field">
@@ -1400,6 +1506,52 @@ void refreshCache().catch((error) => fail(error, '读取缓存失败'));
                   删除方案
                 </button>
               </div>
+              <p class="mtts-hint mtts-binding-status">
+                {{
+                  chat_target
+                    ? `当前对话：${chat_target.name} · ${bound_preset ? `已绑定方案：${bound_preset}` : '未绑定方案'}`
+                    : '当前未打开对话'
+                }}
+              </p>
+              <div class="mtts-actions">
+                <button
+                  type="button"
+                  class="mtts-btn mtts-btn-secondary"
+                  :disabled="!can_bind_preset"
+                  @click="bindPreset"
+                >
+                  绑定选中方案到当前对话
+                </button>
+                <button
+                  type="button"
+                  class="mtts-btn mtts-btn-secondary"
+                  :disabled="!bound_preset"
+                  @click="unbindPreset"
+                >
+                  解除当前对话绑定
+                </button>
+              </div>
+              <div class="mtts-actions">
+                <button type="button" class="mtts-btn mtts-btn-secondary" @click="exportPresets">
+                  导出方案配置
+                </button>
+                <button
+                  type="button"
+                  class="mtts-btn mtts-btn-secondary"
+                  :disabled="importing"
+                  @click="import_input?.click()"
+                >
+                  {{ importing ? '正在读取方案…' : '导入方案配置' }}
+                </button>
+                <input
+                  ref="import_input"
+                  type="file"
+                  accept=".json,application/json"
+                  hidden
+                  @change="importPresets"
+                  @cancel="resetImportInput"
+                />
+              </div>
             </div>
           </details>
 
@@ -1420,9 +1572,9 @@ void refreshCache().catch((error) => fail(error, '读取缓存失败'));
               <label class="mtts-field">
                 <span class="mtts-label">注入角色</span>
                 <select v-model="draft.injectRole" class="text_pole">
-                  <option value="system">system</option>
-                  <option value="user">user</option>
-                  <option value="assistant">assistant</option>
+                  <option value="system">系统 (system)</option>
+                  <option value="user">用户 (user)</option>
+                  <option value="assistant">助手 (assistant)</option>
                 </select>
               </label>
               <label class="mtts-field">
@@ -1456,16 +1608,16 @@ void refreshCache().catch((error) => fail(error, '读取缓存失败'));
             </summary>
             <div class="mtts-fold-body">
               <label class="mtts-field">
-                <span class="mtts-label">预取</span>
+                <span class="mtts-label">提前生成（不自动播放）</span>
                 <select v-model="draft.prefetchMode" class="text_pole">
-                  <option value="manual">只在点击时生成</option>
-                  <option value="auto_all">自动预取全部</option>
-                  <option value="auto_first_n">自动预取前 N 句</option>
+                  <option value="manual">手动点击再生成</option>
+                  <option value="auto_all">提前生成全部台词</option>
+                  <option value="auto_first_n">提前生成前 N 句</option>
                 </select>
               </label>
               <div v-if="draft.prefetchMode !== 'manual'" class="mtts-grid">
                 <label v-if="draft.prefetchMode === 'auto_first_n'" class="mtts-field">
-                  <span class="mtts-label">前 N 句</span>
+                  <span class="mtts-label">提前生成句数</span>
                   <input
                     v-model.number="draft.prefetchFirstCount"
                     class="text_pole"
@@ -1475,7 +1627,7 @@ void refreshCache().catch((error) => fail(error, '读取缓存失败'));
                   />
                 </label>
                 <label class="mtts-field">
-                  <span class="mtts-label">并发</span>
+                  <span class="mtts-label">同时生成数</span>
                   <input
                     v-model.number="draft.maxConcurrency"
                     class="text_pole"
@@ -1485,6 +1637,9 @@ void refreshCache().catch((error) => fail(error, '读取缓存失败'));
                   />
                 </label>
               </div>
+              <p v-if="draft.prefetchMode !== 'manual'" class="mtts-hint">
+                同时生成数仅云端引擎生效，本地引擎自动排队防爆显存。
+              </p>
               <p class="mtts-hint">
                 缓存 {{ cache_count }} 条 / {{ cache_size_text }}，上限 100 条或 50MB。
               </p>
@@ -1539,7 +1694,7 @@ void refreshCache().catch((error) => fail(error, '读取缓存失败'));
                   <input v-model.number="draft.speed" type="range" min="0.5" max="2" step="0.05" />
                 </label>
                 <div class="mtts-field">
-                  <label for="mtts-gsvi-secret" class="mtts-label">鉴权 Token</label>
+                  <label for="mtts-gsvi-secret" class="mtts-label">访问令牌（无则留空）</label>
                   <div class="mtts-secret-row">
                     <input
                       id="mtts-gsvi-secret"
@@ -1552,7 +1707,7 @@ void refreshCache().catch((error) => fail(error, '读取缓存失败'));
                     <button
                       type="button"
                       class="mtts-btn mtts-btn-secondary"
-                      :aria-label="visible.localGsviAuthToken ? '隐藏鉴权 Token' : '显示鉴权 Token'"
+                      :aria-label="visible.localGsviAuthToken ? '隐藏访问令牌' : '显示访问令牌'"
                       @click="visible.localGsviAuthToken = !visible.localGsviAuthToken"
                     >
                       {{ visible.localGsviAuthToken ? '隐藏' : '显示' }}
@@ -1569,7 +1724,7 @@ void refreshCache().catch((error) => fail(error, '读取缓存失败'));
                     </select>
                   </label>
                   <label class="mtts-field">
-                    <span class="mtts-label">切分</span>
+                    <span class="mtts-label">长句切分方式</span>
                     <select v-model="draft.localGsviTextSplitMethod" class="text_pole">
                       <option v-for="item in GSVI_SPLIT_METHOD_OPTIONS" :key="item" :value="item">
                         {{ item }}
@@ -1578,7 +1733,9 @@ void refreshCache().catch((error) => fail(error, '读取缓存失败'));
                   </label>
                 </div>
                 <label class="mtts-field">
-                  <span class="mtts-label">Batch {{ draft.localGsviBatchSize }}</span>
+                  <span class="mtts-label"
+                    >批处理大小（Batch {{ draft.localGsviBatchSize }}，显存小保持 1）</span
+                  >
                   <input
                     v-model.number="draft.localGsviBatchSize"
                     type="range"
@@ -1603,7 +1760,7 @@ void refreshCache().catch((error) => fail(error, '读取缓存失败'));
                   />
                 </label>
                 <label class="mtts-field">
-                  <span class="mtts-label">情感权重 {{ draft.indexTtsEmoWeight.toFixed(2) }}</span>
+                  <span class="mtts-label">情绪强度 {{ draft.indexTtsEmoWeight.toFixed(2) }}</span>
                   <input
                     v-model.number="draft.indexTtsEmoWeight"
                     type="range"
@@ -1632,7 +1789,7 @@ void refreshCache().catch((error) => fail(error, '读取缓存失败'));
                     type="number"
                     step="0.1"
                   />
-                  <p class="mtts-hint">Fish Audio OpenAPI 未声明音量上下限，按 dB 数值发送。</p>
+                  <p class="mtts-hint">按 dB 调节音量（0 为原音量，正数加大、负数减小）。</p>
                 </label>
               </template>
               <div class="mtts-actions">
